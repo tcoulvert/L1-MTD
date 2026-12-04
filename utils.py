@@ -1,0 +1,129 @@
+import re
+from collections.abc import Callable
+
+import awkward as ak
+import numpy as np
+import numba as nb
+import mplhep as hep
+import uproot
+import vector
+from matplotlib import rcParams
+
+hep.style.use(hep.style.ROOT)
+vector.register_awkward()
+######################################################
+
+FILL_VALUE = -999.
+######################################################
+
+def field_regex(regfunc, sequence):
+    return [item for item in sequence if regfunc(item)]
+def zipFields(events: ak.Array, regex: re.Pattern, **kwargs):
+    return ak.zip({
+        field.replace(regex, ''): events[field]
+        for field in field_regex(lambda field: regex.search(field) is not None, events.fields)
+    }, **kwargs)
+
+def load_uproot(files: list[str], method: str, **kwargs):
+    if method == 'all-at-once':
+        return uproot.concatenate({file: 'Events' for file in files})
+    elif method == 'needed-at-once':
+        return uproot.concatenate({file: 'Events' for file in files}, **kwargs)  # filter_name=REQUIRED_FIELDS
+    else: raise NotImplementedError(f"Requested method for file-loading ({method}) isn't implemented")
+
+
+def add_cut(cutflows, objectID, mask, label, bypass_singular: bool=False, bypass_group: bool=False):
+    if objectID not in cutflows:
+        cutflows[objectID] = {"cutidx": -1, "cutflow": [], "n_init": np.sum(mask, axis=None)}
+
+    if bypass_group: cut_idx = "*"
+    else: cutflows[objectID]["cutidx"] += 1; cut_idx = cutflows[objectID]["cutidx"]
+    if type(cut_idx) is not int or cut_idx <= 1: bypass_singular = True
+
+    # Sequential cutflow efficiency
+    cutflows[objectID]["cutflow"].append(f'{cut_idx}) {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+    # Single-cut efficiency
+    if not bypass_singular:
+        cutflows[objectID]["cutflow"].append(f'    --> {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+
+    return mask
+
+def print_cutflow(obj: list[str], title: str=''):
+    if title != '':
+        print('\n'+'+'*60);print(title);print('-'*60)
+    for statement in obj: print(statement)
+def print_cutflow(cutflows, objectID, event_level: bool=False):
+    if event_level: label = 'Event-level Cutflow'
+    else: label = f'{objectID} Object-level Cutflow'
+    print_cutflow(cutflows[objectID]['cutflow'], label)
+
+@nb.njit
+def nb_reshape(data_array: ak.Array, shape_array: ak.Array, out_array: ak.ArrayBuilder):
+    for data_event, shape_event in zip(data_array, shape_array):
+        out_array.begin_list()
+        for _ in shape_event:
+            out_array.append(data_event)
+        out_array.end_list()
+    return out_array
+
+@nb.njit
+def nbminDR(vec1: ak.Array, vec2: ak.Array, minDR: float):
+    newDR = ((vec1.eta - vec2.eta)**2 + (vec1.phi - vec2.phi)**2)**0.5
+    return newDR, (newDR < minDR)
+@nb.njit
+def nbminDz(vec1: ak.Array, vec2: ak.Array, minDz: float):
+    newDz = ((vec1.z - vec2.z)**2)**0.5
+    return newDz, (newDz < minDz)
+@nb.njit
+def nb_minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Array, out: ak.ArrayBuilder):
+    for array1_event, array2_event, badIdxs_event in zip(array1, array2, badIdxs):
+        out.begin_list()
+        for vec1 in array1_event:
+            out.begin_list()
+            bestD, minIdx = FILL_VALUE, -1
+            for i, vec2 in enumerate(array2_event):
+                # Check if i is a badIdx
+                badIdx = False
+                for idx in badIdxs_event: 
+                    if idx == i: badIdx = True; break
+                if badIdx: continue
+
+                # Check if D is new minimum
+                D12, betterD = D(vec1, vec2)
+                if betterD or bestD == FILL_VALUE:
+                    bestD = D12; minIdx = i
+            out.append(bestD); out.append(minIdx)
+            out.end_list()
+        out.end_list()
+    return out
+def minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Array=None):
+    if badIdxs is None:
+        badIdxs = ak.singletons(-1*np.ones(ak.num(array2, axis=0)))
+    matches = nb_minDIdx(array1, array2, D, badIdxs, ak.ArrayBuilder()).snapshot()
+    return matches[..., 0], ak.values_astype(matches[..., 1], "int64")
+
+@nb.njit
+def nb_getVar(array: ak.Array, idx_array: ak.Array, out: ak.ArrayBuilder):
+    for array_event, idx_event in zip(array, idx_array):
+        out.begin_list()
+        for idx in idx_event:
+            if idx != -1: out.append(array_event[idx])
+        out.end_list()
+    return out
+def getVar(var_array: ak.Array, idx_array: ak.Array, mask: ak.Array=None):
+    var = nb_getVar(var_array, idx_array, ak.ArrayBuilder()).snapshot()
+    if mask is None: mask = ak.ones_like(var, dtype=bool)
+    return var[mask]
+
+def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Array=None, worstD: Callable=None, array2fields: dict[str, str]|list[str]={}):
+    Ds, Idxs = minDIdx(array1, array2, D, badIdxs=badIdxs)
+    mask = (Idxs >= 0)
+    if worstD is not None: mask = mask & worstD(Ds)
+
+    matchedArray1 = array1[mask]
+    if type(array2fields) is list: array2fields = dict(zip(array2fields, array2fields))
+    for array2field, array1field in array2fields.items():
+        matchedArray1 = ak.with_field(
+            matchedArray1, getVar(array2[array2field], Idxs, mask=mask), array1field
+        )
+    return matchedArray1
