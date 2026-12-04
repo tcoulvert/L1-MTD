@@ -24,7 +24,7 @@ parser.add_argument(
 )
 parser.add_argument(
     '--load-method', default='needed-at-once', type=str,
-    help='Method describing how to load root files. Default loads all columns of all files at once'
+    help='Method describing how to load root files. Default loads all necessary columns of all files at once'
 )
 ######################################################
 
@@ -46,18 +46,19 @@ def load_uproot(files: list[str], method: str):
     else: raise NotImplementedError(f"Requested method for file-loading ({method}) isn't implemented")
 
 
-def add_event_cut(prev_mask, new_mask, label):
+def add_event_cut(prev_mask, new_mask, label, bypass_singular: bool=False):
     global CUTIDX, EVENT_CUTFLOW
     and_mask = np.logical_and(prev_mask, new_mask)
     if CUTIDX <= 1:
         EVENT_CUTFLOW.append(f'{CUTIDX}) {label}: {np.sum(and_mask)}, {100*np.sum(and_mask)/NEVTS:.2f}%')
     else:
         EVENT_CUTFLOW.append(f'{CUTIDX}) {label.replace("requiring", "requiring previous and")}: {np.sum(and_mask)}, {100*np.sum(and_mask)/NEVTS:.2f}%')
-        EVENT_CUTFLOW.append(f'    --> {label}: {np.sum(new_mask)}, {100*np.sum(new_mask)/NEVTS:.2f}%')
+        if not bypass_singular:
+            EVENT_CUTFLOW.append(f'    --> {label}: {np.sum(new_mask)}, {100*np.sum(new_mask)/NEVTS:.2f}%')
     CUTIDX += 1
     return and_mask
 
-def add_object_cut(objectID, prev_mask, new_mask, label):
+def add_object_cut(objectID, prev_mask, new_mask, label, bypass_singular: bool=False):
     global OBJECT_CUTFLOW
     and_mask = np.logical_and(prev_mask, new_mask)
     if objectID not in OBJECT_CUTFLOW:
@@ -66,15 +67,19 @@ def add_object_cut(objectID, prev_mask, new_mask, label):
         OBJECT_CUTFLOW[objectID]["cutflow"].append(f'{OBJECT_CUTFLOW[objectID]["cutidx"]}) {label}: {np.sum(and_mask, axis=None)}, {100*np.sum(and_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
     else:
         OBJECT_CUTFLOW[objectID]["cutflow"].append(f'{OBJECT_CUTFLOW[objectID]["cutidx"]}) {label}: {np.sum(and_mask, axis=None)}, {100*np.sum(and_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
-        OBJECT_CUTFLOW[objectID]["cutflow"].append(f'    --> {label}: {np.sum(new_mask, axis=None)}, {100*np.sum(new_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
+        if not bypass_singular:
+            OBJECT_CUTFLOW[objectID]["cutflow"].append(f'    --> {label}: {np.sum(new_mask, axis=None)}, {100*np.sum(new_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
     OBJECT_CUTFLOW[objectID]["cutidx"] += 1
     return and_mask
 
 def print_cutflow(obj: list[str], title: str=''):
     if title != '':
-        print(title);print('-'*60)
+        print('\n'+'+'*60);print(title);print('-'*60)
     for statement in obj: print(statement)
-
+def print_event_cutflow():
+    print_cutflow(EVENT_CUTFLOW, 'Event Cutflow')
+def print_object_cutflow(objectID):
+    print_cutflow(OBJECT_CUTFLOW[objectID]['cutflow'], f"{objectID} Object Cutflow")
 
 @nb.njit
 def nb_reshape(data_array: ak.Array, shape_array: ak.Array, out_array: ak.ArrayBuilder):
@@ -168,9 +173,9 @@ def main(files: list[str], plot_dir: str, load_method: str):
     # Generator Muons from W/Gamma/Z
     genmu = genpart[
         (np.abs(genpart['pdgId']) == 13) & (                                 # isMuon
-            (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 24)    # W
-            # (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 22) |  # photon
-            # (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 23)    # Z
+            # (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 24)    # W
+            (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 22) |  # photon
+            (np.abs(genpart[genpart['genPartIdxMother']]['pdgId']) == 23)    # Z
         ) & ((genpart['statusFlags'] & 128) == 128)                          # isHardProcess
     ]
     # Generator Muons NOT from W/Gamma/Z
@@ -249,7 +254,7 @@ def main(files: list[str], plot_dir: str, load_method: str):
     l1mu_hlttk_good_matches = (ak.firsts(ak.sort(nb_DR(good_l1mu, good_hlttk, ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1)
     l1mu_hlttk_matched_muons = ak.with_field(good_l1mu, nb_var_at_minDR(good_l1mu, good_hlttk, good_hlttk['t'], ak.ArrayBuilder()).snapshot(), 't')[l1mu_hlttk_good_matches]
     l1mu_hlttk_matched_muons = ak.with_field(l1mu_hlttk_matched_muons, nb_var_at_minDR(l1mu_hlttk_matched_muons, good_hlttk, good_hlttk['sigmat'], ak.ArrayBuilder()).snapshot(), 'sigmat')
-    l1mu_mask = add_object_cut(
+    add_object_cut(
         "L1mu", np.ones_like(l1mu_hlttk_good_matches, dtype=bool), l1mu_hlttk_good_matches, 
         'N. L1 muons after requiring L1 muon matched to a good HLT track'
     )
@@ -265,7 +270,7 @@ def main(files: list[str], plot_dir: str, load_method: str):
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['y'], ak.ArrayBuilder()).snapshot(), 'y')
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['sigmat'], ak.ArrayBuilder()).snapshot(), 'sigmat')
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['idx'], ak.ArrayBuilder()).snapshot(), 'hltidx')
-    l1vtx_mask = add_object_cut(
+    add_object_cut(
         "L1vtx", np.ones_like(l1vtx_hltvtx_good_matches, dtype=bool), l1vtx_hltvtx_good_matches, 
         'N. L1 vertices after requiring L1 vertex matched to any good HLT vertex'
     )
@@ -276,7 +281,7 @@ def main(files: list[str], plot_dir: str, load_method: str):
 
     # Require matched HLT vertex to be the hardest
     l1vtx_hltvtx_hardest_matched = (l1vtx_hltvtx_matched_vtx['hltidx'] == 0)
-    l1vtx_mask = add_object_cut(
+    add_object_cut(
         "L1vtx", np.ones_like(l1vtx_hltvtx_matched_vtx['t'], dtype=bool), l1vtx_hltvtx_hardest_matched, 
         'N. L1 vertices after requiring L1 vertex matched to the primary HLT vertex'
     )
@@ -288,7 +293,15 @@ def main(files: list[str], plot_dir: str, load_method: str):
 
     # Find real (gen-matched) and fake muons
     good_muons = l1mu_hlttk_matched_muons[event_mask]
+    add_object_cut(
+        "L1mu", np.ones_like(l1mu_hlttk_matched_muons.pt, dtype=bool), event_mask, 
+        'N. L1 muons after requiring event-level selections'
+    )
     good_vertices = l1vtx_hltvtx_hardest_matched_vtx[event_mask]
+    add_object_cut(
+        "L1vtx", np.ones_like(l1vtx_hltvtx_hardest_matched_vtx['t'], dtype=bool), event_mask, 
+        'N. L1 vertices after requiring event-level selections'
+    )
     real_muon_mask = (ak.firsts(ak.sort(nb_DR(good_muons, genmu[event_mask], ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1)
     real_notPVmuon_mask = ak.fill_none(ak.firsts(ak.sort(nb_DR(good_muons, genmu_notpv[event_mask], ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1, False)
     real_muons = ak.cartesian({'mu': good_muons[real_muon_mask], 'vtx': good_vertices})
@@ -433,5 +446,9 @@ if __name__ == "__main__":
 
     # Run code
     main(root_files, plot_dir, args.load_method)
-    print('+'*60)
-    print_cutflow(EVENT_CUTFLOW, 'Event Cutflow')
+
+    print_event_cutflow()
+    print_object_cutflow("L1mu")
+    print_object_cutflow("HLTtrk")
+    print_object_cutflow("L1vtx")
+    print_object_cutflow("HLTvtx")
