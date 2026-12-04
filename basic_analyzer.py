@@ -57,6 +57,19 @@ def add_event_cut(prev_mask, new_mask, label):
     CUTIDX += 1
     return and_mask
 
+def add_object_cut(objectID, prev_mask, new_mask, label):
+    global OBJECT_CUTFLOW
+    and_mask = np.logical_and(prev_mask, new_mask)
+    if objectID not in OBJECT_CUTFLOW:
+        OBJECT_CUTFLOW[objectID] = {"cutidx": 0, "cutflow": [], "n_init": np.sum(and_mask, axis=None)}
+    if CUTIDX <= 1:
+        OBJECT_CUTFLOW[objectID]["cutflow"].append(f'{OBJECT_CUTFLOW[objectID]["cutidx"]}) {label}: {np.sum(and_mask, axis=None)}, {100*np.sum(and_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
+    else:
+        OBJECT_CUTFLOW[objectID]["cutflow"].append(f'{OBJECT_CUTFLOW[objectID]["cutidx"]}) {label}: {np.sum(and_mask, axis=None)}, {100*np.sum(and_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
+        OBJECT_CUTFLOW[objectID]["cutflow"].append(f'    --> {label}: {np.sum(new_mask, axis=None)}, {100*np.sum(new_mask, axis=None)/OBJECT_CUTFLOW[objectID]["n_init"]:.2f}%')
+    OBJECT_CUTFLOW[objectID]["cutidx"] += 1
+    return and_mask
+
 def print_cutflow(obj: list[str], title: str=''):
     if title != '':
         print(title);print('-'*60)
@@ -181,10 +194,44 @@ def main(files: list[str], plot_dir: str, load_method: str):
 
     ############################
     ## OBJECT SELECTIONS ##
-    good_l1mu = l1mu[(l1mu.pt > 10) & (np.abs(l1mu.eta) < 2.4)]
-    good_hlttk = hlttk[(hlttk['sigmat0safe'] > 0) & (hlttk['mtdQualMVA'] > 0.5)]
-    good_l1vtx = l1vtx[l1vtx.z0 > -32]
-    good_hltvtx = ak.with_field(hltvtx[hltvtx.isGood > 0], ak.local_index(hltvtx[hltvtx.isGood > 0], axis=1), 'idx')
+    # L1 muon
+    l1mu_mask = np.ones_like(l1mu.pt, dtype=bool)
+    l1mu_mask = add_object_cut("L1mu", l1mu_mask, l1mu_mask, 'N. L1 muons before any selections')
+    l1mu_cut_sequence = [
+        (l1mu.pt > 10, 'N. L1 muons after requiring L1 pt above threshold'),
+        (np.abs(l1mu.eta) < 2.4, 'N. L1 muons after requiring L1 pt above threshold'),
+    ]
+    for cut_mask, label in l1mu_cut_sequence:
+        l1mu_mask = add_object_cut("L1mu", l1mu_mask, cut_mask, label)
+    good_l1mu = l1mu[l1mu_mask]
+    # HLT track
+    hlttk_mask = np.ones_like(hlttk['sigmat0safe'], dtype=bool)
+    hlttk_mask = add_object_cut("HLTtrk", hlttk_mask, hlttk_mask, 'N. HLT tracks before any selections')
+    hlttk_cut_sequence = [
+        (hlttk['sigmat0safe'] > 0, 'N. HLT tracks after requiring positive sigmat0'),
+        (hlttk['mtdQualMVA'] > 0.5, 'N. HLT tracks after requiring MTD MVA above threshold'),
+    ]
+    for cut_mask, label in hlttk_cut_sequence:
+        hlttk_mask = add_object_cut("HLTtrk", hlttk_mask, cut_mask, label)
+    good_hlttk = hlttk[hlttk_mask]
+    # L1 vertex
+    l1vtx_mask = np.ones_like(l1vtx.z0, dtype=bool)
+    l1vtx_mask = add_object_cut("L1vtx", l1vtx_mask, l1vtx_mask, 'N. L1 vertices before any selections')
+    l1vtx_cut_sequence = [
+        (l1vtx.z0 > -32, 'N. L1 vertices after requiring L1 z above default value'),
+    ]
+    for cut_mask, label in l1vtx_cut_sequence:
+        l1vtx_mask = add_object_cut("L1vtx", l1vtx_mask, cut_mask, label)
+    good_l1vtx = l1vtx[l1vtx_mask]
+    # HLT vertex
+    hltvtx_mask = np.ones_like(hltvtx.isGood, dtype=bool)
+    hltvtx_mask = add_object_cut("HLTvtx", hltvtx_mask, hltvtx_mask, 'N. HLT vertices before any selections')
+    hltvtx_cut_sequence = [
+        (hltvtx.isGood > 0, 'N. HLT vertices after requiring HLT vertex \'isGood\''),
+    ]
+    for cut_mask, label in hltvtx_cut_sequence:
+        hltvtx_mask = add_object_cut("HLTvtx", hltvtx_mask, cut_mask, label)
+    good_hltvtx = ak.with_field(hltvtx[hltvtx_mask], ak.local_index(hltvtx[hltvtx_mask], axis=1), 'idx')
 
     ############################
     ## EVENT SELECTIONS ##
@@ -202,8 +249,12 @@ def main(files: list[str], plot_dir: str, load_method: str):
     l1mu_hlttk_good_matches = (ak.firsts(ak.sort(nb_DR(good_l1mu, good_hlttk, ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1)
     l1mu_hlttk_matched_muons = ak.with_field(good_l1mu, nb_var_at_minDR(good_l1mu, good_hlttk, good_hlttk['t'], ak.ArrayBuilder()).snapshot(), 't')[l1mu_hlttk_good_matches]
     l1mu_hlttk_matched_muons = ak.with_field(l1mu_hlttk_matched_muons, nb_var_at_minDR(l1mu_hlttk_matched_muons, good_hlttk, good_hlttk['sigmat'], ak.ArrayBuilder()).snapshot(), 'sigmat')
+    l1mu_mask = add_object_cut(
+        "L1mu", np.ones_like(l1mu_hlttk_good_matches, dtype=bool), l1mu_hlttk_good_matches, 
+        'N. L1 muons after requiring L1 muon matched to a good HLT track'
+    )
     event_mask = add_event_cut(
-        event_mask, ak.num(l1mu_hlttk_good_matches, axis=1) > 0, 
+        event_mask, ak.num(l1mu_hlttk_matched_muons, axis=1) > 0, 
         'N. events after requiring at least 1 L1 muon matched to a good HLT track'
     )
 
@@ -214,19 +265,30 @@ def main(files: list[str], plot_dir: str, load_method: str):
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['y'], ak.ArrayBuilder()).snapshot(), 'y')
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['sigmat'], ak.ArrayBuilder()).snapshot(), 'sigmat')
     l1vtx_hltvtx_matched_vtx = ak.with_field(l1vtx_hltvtx_matched_vtx, nb_var_at_minDz(l1vtx_hltvtx_matched_vtx, good_hltvtx, good_hltvtx['idx'], ak.ArrayBuilder()).snapshot(), 'hltidx')
-    event_mask = add_event_cut(
-        event_mask, ak.num(l1vtx_hltvtx_good_matches, axis=1) > 0, 
-        'N. events after requiring at least 1 good L1 vertex matched to any good HLT vertex'
+    l1vtx_mask = add_object_cut(
+        "L1vtx", np.ones_like(l1vtx_hltvtx_good_matches, dtype=bool), l1vtx_hltvtx_good_matches, 
+        'N. L1 vertices after requiring L1 vertex matched to any good HLT vertex'
     )
-    l1vtx_hltvtx_matched_vtx = l1vtx_hltvtx_matched_vtx[l1vtx_hltvtx_matched_vtx['hltidx'] == 0]    
     event_mask = add_event_cut(
         event_mask, ak.num(l1vtx_hltvtx_matched_vtx, axis=1) > 0, 
+        'N. events after requiring at least 1 good L1 vertex matched to any good HLT vertex'
+    )    
+
+    # Require matched HLT vertex to be the hardest
+    l1vtx_hltvtx_hardest_matched = (l1vtx_hltvtx_matched_vtx['hltidx'] == 0)
+    l1vtx_mask = add_object_cut(
+        "L1vtx", np.ones_like(l1vtx_hltvtx_matched_vtx['t'], dtype=bool), l1vtx_hltvtx_hardest_matched, 
+        'N. L1 vertices after requiring L1 vertex matched to the primary HLT vertex'
+    )
+    l1vtx_hltvtx_hardest_matched_vtx = l1vtx_hltvtx_matched_vtx[l1vtx_hltvtx_hardest_matched]
+    event_mask = add_event_cut(
+        event_mask, ak.num(l1vtx_hltvtx_hardest_matched_vtx, axis=1) > 0, 
         'N. events after requiring at least 1 good L1 vertex matched to the primary HLT vertex'
     )
 
     # Find real (gen-matched) and fake muons
     good_muons = l1mu_hlttk_matched_muons[event_mask]
-    good_vertices = l1vtx_hltvtx_matched_vtx[event_mask]
+    good_vertices = l1vtx_hltvtx_hardest_matched_vtx[event_mask]
     real_muon_mask = (ak.firsts(ak.sort(nb_DR(good_muons, genmu[event_mask], ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1)
     real_notPVmuon_mask = ak.fill_none(ak.firsts(ak.sort(nb_DR(good_muons, genmu_notpv[event_mask], ak.ArrayBuilder()).snapshot(), axis=-1), axis=-1) < 0.1, False)
     real_muons = ak.cartesian({'mu': good_muons[real_muon_mask], 'vtx': good_vertices})
@@ -236,6 +298,8 @@ def main(files: list[str], plot_dir: str, load_method: str):
     fake_muons = ak.cartesian({'mu': good_muons[~(real_muon_mask | real_notPVmuon_mask)], 'vtx': good_vertices})
     fake_muons['deltat'] = fake_muons['mu'].t - fake_muons['vtx'].t
     
+    ############################
+    ## PLOTS ##
     flatnp = lambda akarr: ak.to_numpy(ak.flatten(akarr))
     for density in [True, False]:
         plt.figure()
