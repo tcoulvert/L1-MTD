@@ -28,7 +28,6 @@ parser.add_argument(
 )
 ######################################################
 
-FILL_VALUE = -999.
 CUTFLOWS = {}
 REQUIRED_FIELDS = ['event', 'L1GTgmtTkMuon_*', 'Level1TTTrack_*', 'hltGeneralTrack_*', 'GenPart_*', 'L1PV_*', 'hltPrimaryVertex4D_*']
 ######################################################

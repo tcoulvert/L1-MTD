@@ -4,17 +4,12 @@ from typing import Optional
 import awkward as ak
 import numpy as np
 import vector
-from matplotlib import rcParams
 
 import utils
 
 vector.register_awkward()
 ######################################################
 
-FILL_VALUE = -999.
-CUTFLOWS = {}
-REQUIRED_FIELDS = ['event', 'L1GTgmtTkMuon_*', 'Level1TTTrack_*', 'hltGeneralTrack_*', 'GenPart_*', 'L1PV_*', 'hltPrimaryVertex4D_*']
-######################################################
 
 def cutflow(func):
     def wrapper(events: ak.Array, cutflows: Optional[dict[str, dict]]=None, **kwargs):
@@ -24,7 +19,7 @@ def cutflow(func):
         if cutflows is not None: utils.add_cut(cutflows, objectId, mask, 'before selections')
         for cut_mask, label in cut_sequence:
             mask = mask & cut_mask
-            if cutflows is not None: mask = utils.add_cut(CUTFLOWS, objectId, mask, label)
+            if cutflows is not None: mask = utils.add_cut(cutflows, objectId, mask, label)
         return ak.with_field(arr[mask], ak.local_index(arr[mask]), 'idx')
     return wrapper
 
