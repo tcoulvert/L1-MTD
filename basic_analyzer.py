@@ -1,14 +1,10 @@
 import argparse
-import json
 import os
-import re
 
 import awkward as ak
 import numpy as np
-import numba as nb
 import matplotlib.pyplot as plt
 import mplhep as hep
-import uproot
 import vector
 from matplotlib import rcParams
 
@@ -49,128 +45,6 @@ def main(files: list[str], plot_dir: str, load_method: str):
     utils.print_cutflow(CUTFLOWS, 'L1mu')
     utils.print_cutflow(CUTFLOWS, 'L1mu matched-to HLTtrk')
     utils.print_cutflow(CUTFLOWS, 'L1trk matched-to HLTtrk')
-
-    # ############################
-    # ## OBJECTS ##
-    # # L1 Global Tracker Muons
-
-    # l1mu = utils.zipFields(events, re.compile('\AL1GTgmtTkMuon_'), with_name='Momentum3D')
-    
-    # # L1 Tracks
-    # l1tk = utils.zipFields(events, re.compile('\ALevel1TTTrack_'), with_name='Momentum3D')
-    
-    # # HLT Tracks
-    # hlttk = utils.zipFields(events, re.compile('\AhltGeneralTrack_'), with_name='Momentum4D')
-    # hlttk['t'] = hlttk['t0safe'] * 1_000  # convert from ns to ps
-    # hlttk['sigmat'] = hlttk['sigmat0safe'] * 1_000  # convert from ns to ps
-    
-    # # All (interesting) generator particles
-    # genpart = utils.zipFields(events, re.compile('\AGenPart_'), with_name='Momentum4D')
-    
-    # # Generator Muons
-    # # Prompt
-    # genmu_mask = (np.abs(genpart['pdgId']) == 13)
-    # promptmu_mask = genmu_mask
-    # for flag in [1, 128, 4096]: promptmu_mask = promptmu_mask & ((genpart['statusFlags'] & flag) == flag)
-    # gen_promptmu = genpart[promptmu_mask]
-    # # Non-prompt
-    # nonpromptmu_mask = genmu_mask & ~((genpart['statusFlags'] & 1) == 1)
-    # for flag in [128, 4096]: nonpromptmu_mask = nonpromptmu_mask & ((genpart['statusFlags'] & flag) == flag)
-    # gen_nonpromptmu = genpart[nonpromptmu_mask]
-    # # Non-PV
-    # nonpvmu_mask = genmu_mask & ~((genpart['statusFlags'] & 128) == 128)
-    # gen_nonpvmu = genpart[nonpvmu_mask]
-    
-    # # L1 Primary Vertices (PVs)
-    # l1vtx = utils.zipFields(events, re.compile('\AL1PV_'))
-    # l1vtx['z'] = l1vtx['z0']
-    
-    # # HLT Vertices
-    # hltvtx = utils.zipFields(events, re.compile('\AhltPrimaryVertex4D_'), with_name='Momentum4D')
-    # hltvtx['t'] = hltvtx['t'] * 1_000  # convert from ns to ps
-    # hltvtx['sigmat'] = hltvtx['tError'] * 1_000  # convert from ns to ps
-
-    # ############################
-    # ## OBJECT SELECTIONS ##
-    # # L1 muon
-    # l1mu_mask = np.ones_like(l1mu.pt, dtype=bool)
-    # l1mu_mask = utils.add_cut(CUTFLOWS, "L1mu", l1mu_mask, l1mu_mask, 'N. L1 muons before any selections')
-    # l1mu_cut_sequence = [
-    #     (l1mu.pt > 10, 'N. L1 muons after requiring L1 pt above threshold'),
-    #     (np.abs(l1mu.eta) < 2.4, 'N. L1 muons after requiring L1 eta within acceptance'),
-    # ]
-    # for cut_mask, label in l1mu_cut_sequence:
-    #     l1mu_mask = utils.add_cut(CUTFLOWS, "L1mu", l1mu_mask, cut_mask, label)
-    # good_l1mu = l1mu[l1mu_mask]
-    # # HLT track
-    # hlttk_mask = np.ones_like(hlttk['sigmat0safe'], dtype=bool)
-    # hlttk_mask = utils.add_cut(CUTFLOWS, "HLTtrk", hlttk_mask, hlttk_mask, 'N. HLT tracks before any selections')
-    # hlttk_cut_sequence = [
-    #     (hlttk['sigmat0safe'] > 0, 'N. HLT tracks after requiring positive sigmat0'),
-    #     (hlttk['mtdQualMVA'] > 0.5, 'N. HLT tracks after requiring MTD MVA above threshold'),
-    # ]
-    # for cut_mask, label in hlttk_cut_sequence:
-    #     hlttk_mask = utils.add_cut(CUTFLOWS, "HLTtrk", hlttk_mask, cut_mask, label)
-    # good_hlttk = ak.with_field(hlttk[hlttk_mask], ak.local_index(hlttk[hlttk_mask], axis=1), 'idx')
-    # # L1 vertex
-    # l1vtx_mask = np.ones_like(l1vtx.z0, dtype=bool)
-    # l1vtx_mask = utils.add_cut(CUTFLOWS, "L1vtx", l1vtx_mask, l1vtx_mask, 'N. L1 vertices before any selections')
-    # l1vtx_cut_sequence = [
-    #     (l1vtx.z0 > -32, 'N. L1 vertices after requiring L1 z above default value'),
-    # ]
-    # for cut_mask, label in l1vtx_cut_sequence:
-    #     l1vtx_mask = utils.add_cut(CUTFLOWS, "L1vtx", l1vtx_mask, cut_mask, label)
-    # good_l1vtx = l1vtx[l1vtx_mask]
-    # # HLT vertex
-    # hltvtx_mask = np.ones_like(hltvtx.isGood, dtype=bool)
-    # hltvtx_mask = utils.add_cut(CUTFLOWS, "HLTvtx", hltvtx_mask, hltvtx_mask, 'N. HLT vertices before any selections')
-    # hltvtx_cut_sequence = [
-    #     (hltvtx.isGood > 0, 'N. HLT vertices after requiring HLT vertex \'isGood\''),
-    # ]
-    # for cut_mask, label in hltvtx_cut_sequence:
-    #     hltvtx_mask = utils.add_cut(CUTFLOWS, "HLTvtx", hltvtx_mask, cut_mask, label)
-    # good_hltvtx = ak.with_field(hltvtx[hltvtx_mask], ak.local_index(hltvtx[hltvtx_mask], axis=1), 'idx')
-    # hardest_hltvtx = ak.singletons(ak.firsts(good_hltvtx[ak.argsort(good_hltvtx['sumpt2'], axis=1)], axis=-1), axis=-1)
-
-    # ############################
-    # ## L1 Muon - HLT Track  ##
-    # # Find matched L1 muons and HLT tracks (require at least 1 per-event)
-    # l1mu_hlttk_matched_muons = utils.matchArrays(
-    #     good_l1mu, good_hlttk, utils.nbminDR, 
-    #     worstD=lambda DRs: (DRs < 0.1), 
-    #     array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}
-    # )
-    # utils.add_cut(
-    #     CUTFLOWS, "L1mu", np.ones_like(l1mu_hlttk_matched_muons.pt, dtype=bool), 
-    #     'N. L1 muons after requiring L1 muon matched to a good HLT track', bypass_singular=True
-    # )
-
-    # ############################
-    # ## L1 Track - HLT Track  ##
-    # # Find matched L1 tracks and HLT tracks
-    # l1tk_hlttk_matched_tracks = utils.matchArrays(
-    #     l1tk, good_hlttk, utils.nbminDR, 
-    #     worstD=lambda DRs: (DRs < 0.1), 
-    #     array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}
-    # )
-    # utils.add_cut(CUTFLOWS, "L1trk", np.ones_like(l1tk.pt, dtype=bool), 'N. L1 tracks before any selections')
-    # utils.add_cut(
-    #     CUTFLOWS, "L1trk", np.ones_like(l1tk_hlttk_matched_tracks.pt, dtype=bool), 
-    #     'N. L1 tracks after requiring L1 track matched to a good HLT track other than the one matched to the L1 muon', bypass_singular=True
-    # )
-
-    # ############################
-    # ## L1 vertex - HLT vertex  ##
-    # # Find matched L1 vertices and HLT vertices (require at least 1 per-event)
-    # l1vtx_hltvtx_matched_vtx = utils.matchArrays(
-    #     good_l1vtx, hardest_hltvtx, utils.nbminDz, 
-    #     worstD=lambda Dzs: (Dzs < 0.2), 
-    #     array2fields={'t': 't', 'x': 'x', 'y': 'y', 'sigmat': 'sigmat', 'idx': 'hltidx'}
-    # )
-    # utils.add_cut(
-    #     CUTFLOWS, "L1vtx", np.ones_like(l1vtx_hltvtx_matched_vtx.t, dtype=bool), 
-    #     'N. L1 vertices after requiring L1 vertex matched to any good HLT vertex', bypass_singular=True
-    # )
 
 
     # ############################

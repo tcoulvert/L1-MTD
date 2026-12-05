@@ -5,12 +5,9 @@ from typing import Optional, Union
 import awkward as ak
 import numpy as np
 import numba as nb
-import mplhep as hep
 import uproot
 import vector
-from matplotlib import rcParams
 
-hep.style.use(hep.style.ROOT)
 vector.register_awkward()
 ######################################################
 
