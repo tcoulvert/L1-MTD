@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from typing import Optional, Union
 
 import awkward as ak
 import numpy as np
@@ -20,7 +21,7 @@ def field_regex(regfunc, sequence):
     return [item for item in sequence if regfunc(item)]
 def zipFields(events: ak.Array, regex: re.Pattern, **kwargs):
     return ak.zip({
-        field.replace(regex, ''): events[field]
+        regex.sub('', field): events[field]
         for field in field_regex(lambda field: regex.search(field) is not None, events.fields)
     }, **kwargs)
 
@@ -41,24 +42,24 @@ def add_cut(cutflows, objectID, mask, label, bypass_singular: bool=False, bypass
     if type(cut_idx) is not int or cut_idx <= 1: bypass_singular = True
 
     # Sequential cutflow efficiency
-    cutflows[objectID]["cutflow"].append(f'{cut_idx}) {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+    cutflows[objectID]["cutflow"].append(f'{cut_idx}) N. {objectID}s {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
     # Single-cut efficiency
     if not bypass_singular:
-        cutflows[objectID]["cutflow"].append(f'    --> {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+        cutflows[objectID]["cutflow"].append(f'    --> N. {objectID}s {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
 
     return mask
 
-def print_cutflow(obj: list[str], title: str=''):
+def print_cutflow_(obj: list[str], title: str=''):
     if title != '':
         print('\n'+'+'*60);print(title);print('-'*60)
     for statement in obj: print(statement)
 def print_cutflow(cutflows, objectID, event_level: bool=False):
     if event_level: label = 'Event-level Cutflow'
     else: label = f'{objectID} Object-level Cutflow'
-    print_cutflow(cutflows[objectID]['cutflow'], label)
+    print_cutflow_(cutflows[objectID]['cutflow'], label)
 
 @nb.njit
-def nb_reshape(data_array: ak.Array, shape_array: ak.Array, out_array: ak.ArrayBuilder):
+def nbreshape(data_array: ak.Array, shape_array: ak.Array, out_array: ak.ArrayBuilder):
     for data_event, shape_event in zip(data_array, shape_array):
         out_array.begin_list()
         for _ in shape_event:
@@ -89,14 +90,14 @@ def nb_minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Arra
                 if badIdx: continue
 
                 # Check if D is new minimum
-                D12, betterD = D(vec1, vec2)
+                D12, betterD = D(vec1, vec2, bestD)
                 if betterD or bestD == FILL_VALUE:
                     bestD = D12; minIdx = i
             out.append(bestD); out.append(minIdx)
             out.end_list()
         out.end_list()
     return out
-def minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Array=None):
+def minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None):
     if badIdxs is None:
         badIdxs = ak.singletons(-1*np.ones(ak.num(array2, axis=0)))
     matches = nb_minDIdx(array1, array2, D, badIdxs, ak.ArrayBuilder()).snapshot()
@@ -115,7 +116,7 @@ def getVar(var_array: ak.Array, idx_array: ak.Array, mask: ak.Array=None):
     if mask is None: mask = ak.ones_like(var, dtype=bool)
     return var[mask]
 
-def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Array=None, worstD: Callable=None, array2fields: dict[str, str]|list[str]={}):
+def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, worstD: Optional[Callable]=None, array2fields: Union[dict[str, str], list[str]]={}, **kwargs):
     Ds, Idxs = minDIdx(array1, array2, D, badIdxs=badIdxs)
     mask = (Idxs >= 0)
     if worstD is not None: mask = mask & worstD(Ds)
