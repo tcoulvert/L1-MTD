@@ -14,6 +14,12 @@ vector.register_awkward()
 FILL_VALUE = -999.
 ######################################################
 
+def flatnp(array: ak.Array):
+    return ak.to_numpy(ak.flatten(array))
+
+def objmask(array: ak.Array):
+    return ak.ones_like(array[array.fields[0]], dtype=bool)
+
 def field_regex(regfunc, sequence):
     return [item for item in sequence if regfunc(item)]
 def zipFields(events: ak.Array, regex: re.Pattern, **kwargs):

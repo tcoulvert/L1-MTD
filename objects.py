@@ -15,7 +15,7 @@ def cutflow(func):
     def wrapper(events: ak.Array, cutflows: Optional[dict[str, dict]]=None, **kwargs):
         arr, cut_sequence, objectId = func(events, **kwargs)
 
-        mask = ak.ones_like(arr[arr.fields[0]], dtype=bool)  # Assumes arr has fields
+        mask = utils.objmask(arr)  # Assumes arr has fields
         if cutflows is not None: utils.add_cut(cutflows, objectId, mask, 'before selections')
         for cut_mask, label in cut_sequence:
             mask = mask & cut_mask
@@ -40,7 +40,7 @@ def getGoodL1trk(events: ak.Array, **kwargs):
 
 @cutflow
 def getGoodL1vtx(events: ak.Array, **kwargs):
-    l1vtx = utils.zipFields(events, re.compile('\AL1PV_'), with_name='Momentum3D')
+    l1vtx = utils.zipFields(events, re.compile('\AL1PV_'))
     l1vtx['z'] = l1vtx['z0']
     cut_sequence = [
         (l1vtx.z0 > -32, 'after requiring L1 z above default value'),
@@ -73,12 +73,14 @@ def getGoodHLTvtx(events: ak.Array, onlyPV: bool=False, **kwargs):
     return hltvtx, cut_sequence, 'HLTvtx'
 
 @cutflow
-def getGenmu(events: ak.Array, type_: str='prompt', **kwargs):
-    type_ = re.sub('', '[^a-z]', type_.lower())
-    assert type_ in {'prompt', 'nonprompt', 'nonpv'}, f"Only allowed options for gen muons (currently) are: prompt, non-prompt, non-pv (case and non-alphabetical character insensitive). You provided {type_}."
+def getGenmu(events: ak.Array, type_: str='any', **kwargs):
+    type_ = re.sub('[^a-z]', '', type_.lower())
+    assert type_ in {'any', 'prompt', 'nonprompt', 'nonpv'}, f"Only allowed options for gen muons (currently) are: prompt, non-prompt, non-pv (case and non-alphabetical character insensitive). You provided {type_}."
     genpart = utils.zipFields(events, re.compile('\AGenPart_'), with_name='Momentum4D')
     genmu_mask = (np.abs(genpart['pdgId']) == 13)
-    if type_ == 'prompt':
+    if type_ == 'any':
+        pass
+    elif type_ == 'prompt':
         for flag in [1, 128, 4096]: genmu_mask = genmu_mask & ((genpart['statusFlags'] & flag) == flag)
     elif type_ == 'nonprompt':
         genmu_mask = genmu_mask & ~((genpart['statusFlags'] & 1) == 1)
@@ -90,48 +92,48 @@ def getGenmu(events: ak.Array, type_: str='prompt', **kwargs):
     return genmu, cut_sequence, 'Genmu'
 
 @cutflow
-def getL1muMatchedHLTtrk(events: ak.Array, l1mu: Optional[ak.Array]=None, hlttrk: Optional[ak.Array]=None, **kwargs):
+def getL1muMatchedHLTtrk(events: ak.Array, l1mu: Optional[ak.Array]=None, hlttrk: Optional[ak.Array]=None, anti: bool=False, **kwargs):
     if l1mu is None: l1mu = getGoodL1mu(events, **kwargs)
     if hlttrk is None: hlttrk = getGoodHLTtrk(events, **kwargs)
     l1mu_matched_hlttrk = utils.matchArrays(
         l1mu, hlttrk, utils.nbminDR, 
-        worstD=lambda DRs: (DRs < 0.1), 
+        worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)), 
         array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}
     )
     cut_sequence = []
     return l1mu_matched_hlttrk, cut_sequence, 'L1mu matched-to HLTtrk'
 
 @cutflow
-def getL1trkMatchedHLTtrk(events: ak.Array, l1trk: Optional[ak.Array]=None, hlttrk: Optional[ak.Array]=None, **kwargs):
+def getL1trkMatchedHLTtrk(events: ak.Array, l1trk: Optional[ak.Array]=None, hlttrk: Optional[ak.Array]=None, anti: bool=False, **kwargs):
     if l1trk is None: l1trk = getGoodL1trk(events, **kwargs)
     if hlttrk is None: hlttrk = getGoodHLTtrk(events, **kwargs)
     l1trk_matched_hlttrk = utils.matchArrays(
         l1trk, hlttrk, utils.nbminDR,
-        worstD=lambda DRs: (DRs < 0.1), 
+        worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)), 
         array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}, **kwargs
     )
     cut_sequence = []
     return l1trk_matched_hlttrk, cut_sequence, 'L1trk matched-to HLTtrk'
 
 @cutflow
-def getL1vtxMatchedHLTvtx(events: ak.Array, l1vtx: Optional[ak.Array]=None, hltvtx: Optional[ak.Array]=None, **kwargs):
+def getL1vtxMatchedHLTvtx(events: ak.Array, l1vtx: Optional[ak.Array]=None, hltvtx: Optional[ak.Array]=None, anti: bool=False, **kwargs):
     if l1vtx is None: l1vtx = getGoodL1vtx(events, **kwargs)
     if hltvtx is None: hltvtx = getGoodHLTvtx(events, **kwargs)
     l1vtx_matched_hltvtx = utils.matchArrays(
         l1vtx, hltvtx, utils.nbminDz, 
-        worstD=lambda Dzs: (Dzs < 0.2), 
-        array2fields={'t': 't', 'x': 'x', 'y': 'y', 'sigmat': 'sigmat', 'idx': 'hltidx'}, **kwargs
+        worstD=lambda Dzs: ((Dzs < 0.2) == (True if not anti else False)), 
+        array2fields={'t': 't', 'x': 'x', 'y': 'y', 'sigmat': 'sigmat', 'idx': 'hltidx'}, with_name='Momentum4D', **kwargs
     )
     cut_sequence = []
     return l1vtx_matched_hltvtx, cut_sequence, 'L1vtx matched-to HLTvtx'
 
 @cutflow
-def getL1muMatchedGenmu(events: ak.Array, l1mu: Optional[ak.Array]=None, genmu: Optional[ak.Array]=None, **kwargs):
+def getL1muMatchedGenmu(events: ak.Array, l1mu: Optional[ak.Array]=None, genmu: Optional[ak.Array]=None, anti: bool=False, **kwargs):
     if l1mu is None: l1mu = getGoodL1mu(events, **kwargs)
     if genmu is None: genmu = getGenmu(events, **kwargs)
     l1mu_matched_genmu = utils.matchArrays(
         l1mu, genmu, utils.nbminDR, 
-        worstD=lambda DRs: (DRs < 0.1),
+        worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)),
     )
     cut_sequence = []
     return l1mu_matched_genmu, cut_sequence, f'L1mu matched-to Genmu ({"prompt" if "type_" not in kwargs else kwargs["type_"]})'
