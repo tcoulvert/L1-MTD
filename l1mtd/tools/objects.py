@@ -5,7 +5,7 @@ import awkward as ak
 import numpy as np
 import vector
 
-import utils
+from . import utils
 
 vector.register_awkward()
 ######################################################

@@ -1,0 +1,147 @@
+import argparse
+import os
+
+import awkward as ak
+import numpy as np
+import matplotlib.pyplot as plt
+import mplhep as hep
+import vector
+from matplotlib import rcParams
+
+from .. import utils
+from .. import objects as obj
+
+hep.style.use(hep.style.ROOT)
+vector.register_awkward()
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    'root_files', metavar='root-files', 
+    help='\',\' delimited list of ROOT files (including glob syntax) to use'
+)
+parser.add_argument(
+    'plot_dir', metavar='plot-dir', 
+    help='Path to output directory for plots (if it doesn\'t exist it will be created)'
+)
+parser.add_argument(
+    '--load-method', default='needed-at-once', type=str,
+    help='Method describing how to load root files. Default loads all necessary columns of all files at once'
+)
+######################################################
+
+CUTFLOWS = {}
+REQUIRED_FIELDS = ['event', 'L1GTgmtTkMuon_*', 'Level1TTTrack_*', 'hltGeneralTrack_*', 'GenPart_*']
+######################################################
+    
+
+def main(files: list[str], plot_dir: str, load_method: str):
+    events = utils.load_uproot(files, load_method, filter_name=REQUIRED_FIELDS)
+    event_mask = utils.add_cut(CUTFLOWS, 'Event', np.ones(ak.num(events['event'], axis=0), dtype=bool), 'before selections')
+
+    l1mu = obj.getGoodL1mu(events, cutflows=CUTFLOWS)
+    hlttrk = obj.getGoodHLTtrk(events, cutflows=CUTFLOWS)
+    l1mu_matched_hlttrk = obj.getL1muMatchedHLTtrk(events, l1mu=l1mu, hlttrk=hlttrk, cutflows=CUTFLOWS)
+
+    genpromptmu = obj.getGenmu(events, type_='prompt', cutflows=CUTFLOWS)
+    gennonpromptmu = obj.getGenmu(events, type_='nonprompt', cutflows=CUTFLOWS)
+    l1muhlttrk_matched_prompt = obj.getL1muMatchedGenmu(events, l1mu=l1mu_matched_hlttrk, genmu=genpromptmu, cutflows=CUTFLOWS)
+    l1muhlttrk_matched_nonprompt = obj.getL1muMatchedGenmu(events, l1mu=l1mu_matched_hlttrk, genmu=gennonpromptmu, cutflows=CUTFLOWS)
+
+    l1trk = obj.getGoodL1trk(events, cutflows=CUTFLOWS)
+    l1trk_matched_hlttrk = obj.getL1trkMatchedHLTtrk(events, l1trk=l1trk, hlttrk=hlttrk, cutflows=CUTFLOWS, badIdxs=l1mu_matched_hlttrk['hltidx'])
+
+    ############################
+    ## EVENT SELECTIONS ##
+    cut_sequence = [
+        (ak.num(l1mu, axis=1) > 0, 'after requiring at least 1 good L1-mu', {}),
+        (ak.num(hlttrk, axis=1) > 0, 'after requiring at least 1 good HLT track', {}),
+        ((ak.num(genpromptmu, axis=1) > 0) | (ak.num(gennonpromptmu, axis=1) > 0), 'after requiring at least 1 prompt or nonprompt Gen-mu', {}),
+        (ak.num(l1mu_matched_hlttrk, axis=1) > 0, 'after requiring at least 1 L1 muon matched to a good HLT track', {'bypass_singular': True}),
+        ((ak.num(l1muhlttrk_matched_prompt, axis=1) > 0) | (ak.num(l1muhlttrk_matched_nonprompt, axis=1) > 0), 'after requiring at least 1 L1 muon matched to a good HLT track & 1 prompt or nonprompt Gen-mu', {'bypass_singular': True}),
+        (ak.num(l1trk_matched_hlttrk, axis=1) > 0, 'after requiring at least 1 good L1 track matched to an unmatched, good HLT track', {'bypass_singular': True}),
+    ]
+    for cut_mask, label, kwargs in cut_sequence:
+        event_mask = utils.add_cut(CUTFLOWS, 'Event', event_mask & cut_mask, label, **kwargs)
+
+    utils.add_cut(CUTFLOWS, 'L1mu matched-to HLTtrk & gen-prompt', utils.objmask(l1muhlttrk_matched_prompt) & event_mask, 'after requiring event selections', bypass_group=True)
+    utils.add_cut(CUTFLOWS, 'L1mu matched-to HLTtrk & gen-nonprompt', utils.objmask(l1muhlttrk_matched_nonprompt) & event_mask, 'after requiring event selections', bypass_group=True)
+    utils.add_cut(CUTFLOWS, 'L1trk matched-to HLTtrk', utils.objmask(l1trk_matched_hlttrk) & event_mask, 'after requiring event selections', bypass_group=True)
+
+    ############################
+    ## Prompt and Non-prompt Muons  ##
+    prompt_match = ak.cartesian({'mu': l1muhlttrk_matched_prompt[event_mask], 'trk': l1trk_matched_hlttrk[event_mask]})
+    prompt_match['deltaR'] = prompt_match['mu'].deltaR(prompt_match['trk'])
+    prompt_match['deltat'] = prompt_match['mu'].t - prompt_match['trk'].t
+    prompt_match['deltaz'] = prompt_match['mu'].z0 - prompt_match['trk'].z0
+    prompt_match = prompt_match[(prompt_match['deltaR'] < 0.3)]
+
+    nonprompt_match = ak.cartesian({'mu': l1muhlttrk_matched_nonprompt[event_mask], 'trk': l1trk_matched_hlttrk[event_mask]})
+    nonprompt_match['deltaR'] = nonprompt_match['mu'].deltaR(nonprompt_match['trk'])
+    nonprompt_match['deltat'] = nonprompt_match['mu'].t - nonprompt_match['trk'].t
+    nonprompt_match['deltaz'] = nonprompt_match['mu'].z0 - nonprompt_match['trk'].z0
+    nonprompt_match = nonprompt_match[(nonprompt_match['deltaR'] < 0.3)]
+    
+    ############################
+    ## PLOTS ##
+    # Iso deltat
+    plt.figure()
+    plt.hist(np.abs(utils.flatnp(prompt_match['deltat'])), bins=50, range=(0., 1500.), label='Prompt '+r'$\mu$', histtype='step')
+    plt.hist(np.abs(utils.flatnp(nonprompt_match['deltat'])), bins=50, range=(0., 1500.), label='Not Prompt '+r'$\mu$', histtype='step')
+    plt.legend()
+    plt.title(r'$\Delta t^{\mu}_{IsoTrk}$ for Real and non-PV Muons')
+    plt.xlabel(r'$\Delta t^{\mu}_{IsoTrk}$')
+    plt.ylabel('N. events')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"deltat_real_promptIsoTrk.png"))
+
+    # Iso deltaz
+    plt.figure()
+    plt.hist(utils.flatnp(prompt_match['deltaz']), bins=50, range=(-10., 10.), label='Prompt '+r'$\mu$', histtype='step')
+    plt.hist(utils.flatnp(nonprompt_match['deltaz']), bins=50, range=(-10., 10.), label='Not Prompt '+r'$\mu$', histtype='step')
+    plt.legend()
+    plt.title(r'$\Delta z^{\mu}_{IsoTrk}$ for Real and non-PV Muons')
+    plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
+    plt.ylabel('N. events')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"deltaz_real_notPromptIsoTrk.png"))
+
+    # Iso deltat vs. deltaz
+    plt.figure()
+    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['deltaz']), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-10., 10.),(0., 1500.)), bins=50, label='Prompt '+r'$\mu$')
+    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Prompt Muons')
+    plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
+    plt.ylabel(r'$\Delta t^{\mu}_{IsoTrk}$')
+    plt.colorbar(image)
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"deltaz_vs_deltat_promptIsoTrk.png"))
+    plt.figure()
+    _, _, _, image = plt.hist2d(utils.flatnp(nonprompt_match['deltaz']), np.abs(utils.flatnp(nonprompt_match['deltat'])), range=((-10., 10.),(0., 1500.)), bins=50, label='Not Prompt '+r'$\mu$')
+    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Non-prompt Muons')
+    plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
+    plt.ylabel(r'$\Delta t^{\mu}_{IsoTrk}$')
+    plt.colorbar(image)
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"deltaz_vs_deltat_notPromptIsoTrk.png"))
+
+if __name__ == "__main__":
+    args = parser.parse_args()
+
+    # ROOT files to use
+    root_files = args.root_files.split(',')
+    root_files = [(os.path.join(root_file, '*.root') if not root_file.endswith('.root') else root_file) for root_file in root_files]
+
+    # Output directory for plots
+    if args.plot_dir.find('/') < 0: plot_dir = os.path.join(os.getcwd(), args.plot_dir)
+    else: plot_dir = os.path.normpath(args.plot_dir)
+    os.makedirs(plot_dir, exist_ok=True)
+
+    # Run code
+    main(root_files, plot_dir, args.load_method)
+
+    utils.print_cutflow(CUTFLOWS, 'Event', event_level=True)
+    utils.print_cutflow(CUTFLOWS, 'L1mu')
+    utils.print_cutflow(CUTFLOWS, 'HLTtrk')
+    utils.print_cutflow(CUTFLOWS, 'L1trk')
+    utils.print_cutflow(CUTFLOWS, 'L1mu matched-to HLTtrk')
+    utils.print_cutflow(CUTFLOWS, 'L1trk matched-to HLTtrk')
+    utils.print_cutflow(CUTFLOWS, 'L1mu matched-to HLTtrk & gen-prompt')
+    utils.print_cutflow(CUTFLOWS, 'L1mu matched-to HLTtrk & gen-nonprompt')
