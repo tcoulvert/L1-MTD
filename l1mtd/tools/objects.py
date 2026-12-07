@@ -73,20 +73,11 @@ def getGoodHLTvtx(events: ak.Array, onlyPV: bool=False, **kwargs):
     return hltvtx, cut_sequence, 'HLTvtx'
 
 @cutflow
-def getGenmu(events: ak.Array, type_: str='any', **kwargs):
-    type_ = re.sub('[^a-z]', '', type_.lower())
-    assert type_ in {'any', 'prompt', 'nonprompt', 'nonpv'}, f"Only allowed options for gen muons (currently) are: prompt, non-prompt, non-pv (case and non-alphabetical character insensitive). You provided {type_}."
+def getGenmu(events: ak.Array, status: list[int]=[], NOTstatus: list[int]=[], **kwargs):
     genpart = utils.zipFields(events, re.compile('\AGenPart_'), with_name='Momentum4D')
     genmu_mask = (np.abs(genpart['pdgId']) == 13)
-    if type_ == 'any':
-        pass
-    elif type_ == 'prompt':
-        for flag in [1, 128, 4096]: genmu_mask = genmu_mask & ((genpart['statusFlags'] & flag) == flag)
-    elif type_ == 'nonprompt':
-        genmu_mask = genmu_mask & ~((genpart['statusFlags'] & 1) == 1)
-        for flag in [128, 4096]: genmu_mask = genmu_mask & ((genpart['statusFlags'] & flag) == flag)
-    elif type_ == 'nonpv':
-        genmu_mask = genmu_mask & ~((genpart['statusFlags'] & 128) == 128)
+    for flag in status: genmu_mask = genmu_mask & ((genpart['statusFlags'] & flag) == flag)
+    for NOTflag in NOTstatus: genmu_mask = genmu_mask & ~((genpart['statusFlags'] & NOTflag) == NOTflag)
     genmu = genpart[genmu_mask]
     cut_sequence = []
     return genmu, cut_sequence, 'Genmu'

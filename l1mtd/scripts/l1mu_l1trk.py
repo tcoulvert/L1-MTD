@@ -41,8 +41,8 @@ def main(files: list[str], plot_dir: str, load_method: str):
     hlttrk = obj.getGoodHLTtrk(events, cutflows=CUTFLOWS)
     l1mu_matched_hlttrk = obj.getL1muMatchedHLTtrk(events, l1mu=l1mu, hlttrk=hlttrk, cutflows=CUTFLOWS)
 
-    genpromptmu = obj.getGenmu(events, type_='prompt', cutflows=CUTFLOWS)
-    gennonpromptmu = obj.getGenmu(events, type_='nonprompt', cutflows=CUTFLOWS)
+    genpromptmu = obj.getGenmu(events, status=[1, 4096], cutflows=CUTFLOWS)
+    gennonpromptmu = obj.getGenmu(events, status=[4096], NOTstatus=[1], cutflows=CUTFLOWS)
     l1muhlttrk_matched_prompt = obj.getL1muMatchedGenmu(events, l1mu=l1mu_matched_hlttrk, genmu=genpromptmu, cutflows=CUTFLOWS)
     l1muhlttrk_matched_nonprompt = obj.getL1muMatchedGenmu(events, l1mu=l1mu_matched_hlttrk, genmu=gennonpromptmu, cutflows=CUTFLOWS)
 
