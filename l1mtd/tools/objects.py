@@ -10,7 +10,6 @@ from . import utils
 vector.register_awkward()
 ######################################################
 
-
 def cutflow(func):
     def wrapper(events: ak.Array, cutflows: Optional[dict[str, dict]]=None, **kwargs):
         arr, cut_sequence, objectId = func(events, **kwargs)
@@ -23,6 +22,8 @@ def cutflow(func):
         return ak.with_field(arr[mask], ak.local_index(arr[mask]), 'idx')
     return wrapper
 
+############################
+## SINGLE OBJECTS ##
 @cutflow
 def getGoodL1mu(events: ak.Array, **kwargs):
     l1mu = utils.zipFields(events, re.compile('\AL1GTgmtTkMuon_'), with_name='Momentum3D')
@@ -82,6 +83,8 @@ def getGenmu(events: ak.Array, status: list[int]=[], NOTstatus: list[int]=[], **
     cut_sequence = []
     return genmu, cut_sequence, 'Genmu'
 
+############################
+## MATCHED OBJECTS ##
 @cutflow
 def getL1muMatchedHLTtrk(events: ak.Array, l1mu: Optional[ak.Array]=None, hlttrk: Optional[ak.Array]=None, anti: bool=False, **kwargs):
     if l1mu is None: l1mu = getGoodL1mu(events, **kwargs)
@@ -127,5 +130,28 @@ def getL1muMatchedGenmu(events: ak.Array, l1mu: Optional[ak.Array]=None, genmu: 
         worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)),
     )
     cut_sequence = []
-    return l1mu_matched_genmu, cut_sequence, f'L1mu matched-to Genmu ({"prompt" if "type_" not in kwargs else kwargs["type_"]})'
-    
+    return l1mu_matched_genmu, cut_sequence, f'L1mu matched-to Genmu'
+
+############################
+## CARTESIAN OBJECTS ##
+@cutflow
+def getL1muMatchedL1vtx(events: ak.Array, l1mu: Optional[ak.Array]=None, l1vtx: Optional[ak.Array]=None, anti: bool=False, **kwargs):
+    if l1mu is None: l1mu = getL1muMatchedHLTtrk(events, **kwargs)
+    if l1vtx is None: l1vtx = getL1vtxMatchedHLTvtx(events, **kwargs)
+    l1mu_matched_l1vtx = ak.cartesian({'mu': l1mu, 'vtx': l1vtx})
+    l1mu_matched_l1vtx['deltat'] = l1mu_matched_l1vtx['mu'].t - l1mu_matched_l1vtx['vtx'].t
+    cut_sequence = []
+    return l1mu_matched_l1vtx, cut_sequence, f'L1mu matched-to L1vtx'
+
+@cutflow
+def getL1muMatchedL1trk(events: ak.Array, l1mu: Optional[ak.Array]=None, l1trk: Optional[ak.Array]=None, anti: bool=False, **kwargs):
+    if l1mu is None: l1mu = getL1muMatchedHLTtrk(events, **kwargs)
+    if l1trk is None: l1trk = getL1trkMatchedHLTtrk(events, badIdxs=l1mu['hltidx'], **kwargs)
+    l1mu_matched_l1trk = ak.cartesian({'mu': l1mu, 'trk': l1trk})
+    l1mu_matched_l1trk['deltaR'] = l1mu_matched_l1trk['mu'].deltaR(l1mu_matched_l1trk['trk'])
+    l1mu_matched_l1trk['deltat'] = l1mu_matched_l1trk['mu'].t - l1mu_matched_l1trk['trk'].t
+    l1mu_matched_l1trk['deltaz'] = l1mu_matched_l1trk['mu'].z0 - l1mu_matched_l1trk['trk'].z0
+    cut_sequence = [
+        (l1mu_matched_l1trk['deltaR'] < 0.3, 'after requiring L1 tracks within L1 muon Isolation cone')
+    ]
+    return l1mu_matched_l1trk, cut_sequence, f'L1mu matched-to L1trk'

@@ -37,6 +37,9 @@ def main(files: list[str], plot_dir: str, load_method: str):
     events = utils.load_uproot(files, load_method, filter_name=REQUIRED_FIELDS)
     event_mask = utils.add_cut(CUTFLOWS, 'Event', np.ones(ak.num(events['event'], axis=0), dtype=bool), 'before selections')
 
+    l1vtx = obj.getGoodL1vtx(events, cutflows=CUTFLOWS)
+    hltvtx = obj.getGoodHLTvtx(events, cutflows=CUTFLOWS)
+
     l1mu = obj.getGoodL1mu(events, cutflows=CUTFLOWS)
     hlttrk = obj.getGoodHLTtrk(events, cutflows=CUTFLOWS)
     l1mu_matched_hlttrk = obj.getL1muMatchedHLTtrk(events, l1mu=l1mu, hlttrk=hlttrk, cutflows=CUTFLOWS)
@@ -54,6 +57,8 @@ def main(files: list[str], plot_dir: str, load_method: str):
     cut_sequence = [
         (ak.num(l1mu, axis=1) > 0, 'after requiring at least 1 good L1-mu', {}),
         (ak.num(hlttrk, axis=1) > 0, 'after requiring at least 1 good HLT track', {}),
+        (ak.num(l1vtx, axis=1) > 0, 'after requiring at least 1 good L1 vertex', {}),
+        (ak.num(hltvtx, axis=1) > 0, 'after requiring at least 1 good HLT vertex', {}),
         ((ak.num(genpromptmu, axis=1) > 0) | (ak.num(gennonpromptmu, axis=1) > 0), 'after requiring at least 1 prompt or nonprompt Gen-mu', {}),
         (ak.num(l1mu_matched_hlttrk, axis=1) > 0, 'after requiring at least 1 L1 muon matched to a good HLT track', {'bypass_singular': True}),
         ((ak.num(l1muhlttrk_matched_prompt, axis=1) > 0) | (ak.num(l1muhlttrk_matched_nonprompt, axis=1) > 0), 'after requiring at least 1 L1 muon matched to a good HLT track & 1 prompt or nonprompt Gen-mu', {'bypass_singular': True}),
@@ -68,17 +73,8 @@ def main(files: list[str], plot_dir: str, load_method: str):
 
     ############################
     ## Prompt and Non-prompt Muons  ##
-    prompt_match = ak.cartesian({'mu': l1muhlttrk_matched_prompt[event_mask], 'trk': l1trk_matched_hlttrk[event_mask]})
-    prompt_match['deltaR'] = prompt_match['mu'].deltaR(prompt_match['trk'])
-    prompt_match['deltat'] = prompt_match['mu'].t - prompt_match['trk'].t
-    prompt_match['deltaz'] = prompt_match['mu'].z0 - prompt_match['trk'].z0
-    prompt_match = prompt_match[(prompt_match['deltaR'] < 0.3)]
-
-    nonprompt_match = ak.cartesian({'mu': l1muhlttrk_matched_nonprompt[event_mask], 'trk': l1trk_matched_hlttrk[event_mask]})
-    nonprompt_match['deltaR'] = nonprompt_match['mu'].deltaR(nonprompt_match['trk'])
-    nonprompt_match['deltat'] = nonprompt_match['mu'].t - nonprompt_match['trk'].t
-    nonprompt_match['deltaz'] = nonprompt_match['mu'].z0 - nonprompt_match['trk'].z0
-    nonprompt_match = nonprompt_match[(nonprompt_match['deltaR'] < 0.3)]
+    prompt_match = obj.getL1muMatchedL1trk(events, l1mu=l1muhlttrk_matched_prompt, l1trk=l1trk_matched_hlttrk)
+    nonprompt_match = obj.getL1muMatchedL1trk(events, l1mu=l1muhlttrk_matched_nonprompt, l1trk=l1trk_matched_hlttrk)
     
     ############################
     ## PLOTS ##

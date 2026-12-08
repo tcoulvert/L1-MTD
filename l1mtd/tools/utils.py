@@ -18,7 +18,7 @@ def flatnp(array: ak.Array):
     return ak.to_numpy(ak.flatten(array))
 
 def objmask(array: ak.Array):
-    return ak.ones_like(array[array.fields[0]], dtype=bool)
+    return ak.ones_like(ak.local_index(array, axis=-1), dtype=bool)
 
 def field_regex(regfunc, sequence):
     return [item for item in sequence if regfunc(item)]
@@ -38,17 +38,17 @@ def load_uproot(files: list[str], method: str, **kwargs):
 
 def add_cut(cutflows, objectID, mask, label, bypass_singular: bool=False, bypass_group: bool=False):
     if objectID not in cutflows:
-        cutflows[objectID] = {"cutidx": -1, "cutflow": [], "n_init": np.sum(mask, axis=None)}
+        cutflows[objectID] = {"cutidx": -1, "cutflow": [], "n_init": ak.sum(mask, axis=None)}
 
     if bypass_group: cut_idx = "*"
     else: cutflows[objectID]["cutidx"] += 1; cut_idx = cutflows[objectID]["cutidx"]
     if type(cut_idx) is not int or cut_idx <= 1: bypass_singular = True
 
     # Sequential cutflow efficiency
-    cutflows[objectID]["cutflow"].append(f'{cut_idx}) N. {objectID}s {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+    cutflows[objectID]["cutflow"].append(f'{cut_idx}) N. {objectID}s {label}: {ak.sum(mask, axis=None)}, {100*ak.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
     # Single-cut efficiency
     if not bypass_singular:
-        cutflows[objectID]["cutflow"].append(f'    --> N. {objectID}s {label}: {np.sum(mask, axis=None)}, {100*np.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
+        cutflows[objectID]["cutflow"].append(f'    --> N. {objectID}s {label}: {ak.sum(mask, axis=None)}, {100*ak.sum(mask, axis=None)/cutflows[objectID]["n_init"]:.2f}%')
 
     return mask
 

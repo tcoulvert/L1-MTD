@@ -5,6 +5,7 @@ import awkward as ak
 import numpy as np
 import matplotlib.pyplot as plt
 import mplhep as hep
+import hist
 import vector
 from matplotlib import rcParams
 
@@ -56,9 +57,9 @@ def main(files: list[str], plot_dir: str, load_method: str):
     cut_sequence = [
         (ak.num(l1mu, axis=1) > 0, 'after requiring at least 1 good L1-mu', {}),
         (ak.num(hlttrk, axis=1) > 0, 'after requiring at least 1 good HLT track', {}),
-        ((ak.num(genpromptmu, axis=1) > 0) | (ak.num(gennonpvmu, axis=1) > 0), 'after requiring at least 1 prompt or nonPV Gen-mu', {}),
         (ak.num(l1vtx, axis=1) > 0, 'after requiring at least 1 good L1 vertex', {}),
         (ak.num(hltvtx, axis=1) > 0, 'after requiring at least 1 good HLT vertex', {}),
+        ((ak.num(genpromptmu, axis=1) > 0) | (ak.num(gennonpvmu, axis=1) > 0), 'after requiring at least 1 prompt or nonPV Gen-mu', {}),
         (ak.num(l1mu_matched_hlttrk, axis=1) > 0, 'after requiring at least 1 L1 muon matched to a good HLT track', {'bypass_singular': True}),
         ((ak.num(l1muhlttrk_matched_prompt, axis=1) > 0) | (ak.num(l1muhlttrk_matched_nonpv, axis=1) > 0) | (ak.num(l1muhlttrk_fake, axis=1) > 0), 'after requiring at least 1 L1 muon matched to a good HLT track & 1 prompt, nonPV Gen-mu, or a Fake', {'bypass_singular': True}),
         (ak.num(l1vtx_matched_hltvtx, axis=1) > 0, 'after requiring at least 1 good L1 vertex matched to the HLT PV', {'bypass_singular': True}),
@@ -72,38 +73,42 @@ def main(files: list[str], plot_dir: str, load_method: str):
 
     ############################
     ## Prompt and Non-prompt Muons  ##
-    prompt_match = ak.cartesian({'mu': l1muhlttrk_matched_prompt[event_mask], 'vtx': l1vtx_matched_hltvtx[event_mask]})
-    prompt_match['deltat'] = prompt_match['mu'].t - prompt_match['vtx'].t
-
-    nonpv_match = ak.cartesian({'mu': l1muhlttrk_matched_nonpv[event_mask], 'vtx': l1vtx_matched_hltvtx[event_mask]})
-    nonpv_match['deltat'] = nonpv_match['mu'].t - nonpv_match['vtx'].t
-
-    fake_match = ak.cartesian({'mu': l1muhlttrk_fake[event_mask], 'vtx': l1vtx_matched_hltvtx[event_mask]})
-    fake_match['deltat'] = fake_match['mu'].t - fake_match['vtx'].t
+    prompt_match = obj.getL1muMatchedL1vtx(events, l1mu=l1muhlttrk_matched_prompt, l1vtx=l1vtx_matched_hltvtx, cutflows=CUTFLOWS)
+    nonpv_match = obj.getL1muMatchedL1vtx(events, l1mu=l1muhlttrk_matched_nonpv, l1vtx=l1vtx_matched_hltvtx)
+    fake_match = obj.getL1muMatchedL1vtx(events, l1mu=l1muhlttrk_fake, l1vtx=l1vtx_matched_hltvtx)
     
     ############################
     ## PLOTS ##
     # L1 muon - L1 vertex deltat
     for density in [True, False]:
-        plt.figure()
-        plt.hist(np.abs(utils.flatnp(prompt_match['deltat'])), density=density, bins=50, range=(0., 1500.), label='Gen-matched & PV '+r'$\mu$', histtype='step')
-        plt.hist(np.abs(utils.flatnp(nonpv_match['deltat'])), density=density, bins=50, range=(0., 1500.), label='Gen-matched & Not PV '+r'$\mu$', histtype='step')
-        plt.hist(np.abs(utils.flatnp(fake_match['deltat'])), density=density, bins=50, range=(0., 1500.), label='No Gen-matched '+r'$\mu$', histtype='step')
-        plt.legend()
-        plt.title(('Density ' if density else '')+r'$\Delta t^{\mu}_{vtx}$ for Real and Fake Muons')
-        plt.xlabel(r'$\Delta t^{\mu}_{vtx}$')
-        plt.ylabel('N. events')
+        prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & PV '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(prompt_match['deltat'])))
+        nonpv_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & Not PV '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(nonpv_match['deltat'])))
+        fake_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='No Gen-match '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(fake_match['deltat'])))
+        fig, ax = plt.subplots()
+        hep.histplot([prompt_hist, nonpv_hist, fake_hist], label=[prompt_hist.label, nonpv_hist.label, fake_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8, density=density)
+        ax.legend(loc="upper right")
+        ax.set_title(('Density ' if density else '')+r'$\Delta t^{\mu}_{vtx}$ for Real and Fake Muons')
+        ax.set_xlabel(r'$\Delta t^{\mu}_{vtx}$')
+        ax.set_ylabel('N. events')
         plt.tight_layout()
         plt.savefig(os.path.join(plot_dir, f"deltat_real_fake{'_density' if density else ''}.png"))
 
     # pt vs. eta L1 muon - HLT track matching
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(rcParams["figure.figsize"][0]*2, rcParams["figure.figsize"][1]))
-    hdenom, xbins, ybins, image_denom = ax1.hist2d(utils.flatnp(l1mu.pt), utils.flatnp(l1mu.eta), range=((0., 100.),(-2.4, 2.4)), bins=50)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(rcParams["figure.figsize"][0]*2.5, rcParams["figure.figsize"][1]*1.25))
+    hdenom = hist.Hist(
+        hist.axis.Regular(50, 0., 100., name='pt', flow=False),
+        hist.axis.Regular(50, -2.4, 2.4, name='eta', flow=False)
+    ).fill(pt=utils.flatnp(l1mu.pt), eta=utils.flatnp(l1mu.eta))
+    hdenom.plot2d_full(ax=ax1)
     ax1.set_title(f"{ak.sum(ak.num(l1mu, axis=1), axis=0)} "+'L1 '+r'$\mu$')
     ax1.set_xlabel(r'$\mu_{p_T}$')
     ax1.set_ylabel(r'$\mu_{\eta}$')
     fig.colorbar(image_denom, ax=ax1)
-    hnum, _, _, image_num = ax2.hist2d(utils.flatnp(l1mu_matched_hlttrk.pt), utils.flatnp(l1mu_matched_hlttrk.eta), range=((0., 100.),(-2.4, 2.4)), bins=50)
+    hnum = hist.Hist(
+        hist.axis.Regular(50, 0., 100., name='pt', flow=False).fill(pt=utils.flatnp(l1mu_matched_hlttrk.pt)),
+        hist.axis.Regular(50, -2.4, 2.4, name='eta', flow=False).fill(eta=utils.flatnp(l1mu_matched_hlttrk.eta))
+    )
+    hnum.plot2d_full(ax=ax2)
     ax2.set_title(f"{ak.sum(ak.num(l1mu_matched_hlttrk, axis=1), axis=0)} "+'L1 '+r'$\mu$'+' matched to HLT track')
     ax2.set_xlabel(r'$\mu_{p_T}$')
     ax2.set_ylabel(r'$\mu_{\eta}$')
