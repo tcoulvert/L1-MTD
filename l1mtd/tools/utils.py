@@ -15,7 +15,7 @@ FILL_VALUE = -999.
 ######################################################
 
 def quadsum(*arrs):
-    return np.sum(np.power(arrs, 2), axis=0)**0.5
+    return sum((arr**2 for arr in arrs))**0.5
 
 def flatnp(array: ak.Array):
     return ak.to_numpy(ak.flatten(array))
