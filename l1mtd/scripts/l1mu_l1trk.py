@@ -5,6 +5,7 @@ import awkward as ak
 import numpy as np
 import matplotlib.pyplot as plt
 import mplhep as hep
+import hist
 import vector
 from matplotlib import rcParams
 
@@ -30,7 +31,7 @@ parser.add_argument(
 ######################################################
 
 CUTFLOWS = {}
-REQUIRED_FIELDS = ['event', 'L1GTgmtTkMuon_*', 'Level1TTTrack_*', 'hltGeneralTrack_*', 'GenPart_*']
+REQUIRED_FIELDS = ['event', 'L1GTgmtTkMuon_*', 'L1PV_*', 'Level1TTTrack_*', 'hltGeneralTrack_*', 'hltPrimaryVertex4D_*', 'GenPart_*']
 ######################################################
     
 
@@ -80,55 +81,78 @@ def main(files: list[str], plot_dir: str, load_method: str):
     ############################
     ## PLOTS ##
     # Iso deltat
-    plt.figure()
-    plt.hist(np.abs(utils.flatnp(prompt_match['deltat'])), bins=50, range=(0., 1500.), label='Prompt '+r'$\mu$', histtype='step')
-    plt.hist(np.abs(utils.flatnp(nonprompt_match['deltat'])), bins=50, range=(0., 1500.), label='Not Prompt '+r'$\mu$', histtype='step')
-    plt.legend()
-    plt.title(r'$\Delta t^{\mu}_{IsoTrk}$ for Real and non-PV Muons')
-    plt.xlabel(r'$\Delta t^{\mu}_{IsoTrk}$')
-    plt.ylabel('N. events')
+    fig, ax = plt.subplots()
+    prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Prompt '+r'$\mu$', flow=False)).fill(deltat=utils.flatnp(prompt_match['deltat']))
+    nonprompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Not prompt '+r'$\mu$', flow=False)).fill(deltat=utils.flatnp(nonprompt_match['deltat']))
+    hep.histplot([prompt_hist, nonprompt_hist], label=[prompt_hist.label, nonprompt_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8)
+    ax.legend(loc="upper right")
+    ax.set_title(r'$\Delta t^{\mu}_{IsoTrk}$ for Real and non-PV Muons', y=1.0)
+    ax.set_xlabel(r'$\Delta t^{\mu}_{IsoTrk}$')
+    ax.set_ylabel('N. events')
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"deltat_real_promptIsoTrk.png"))
+    plt.savefig(os.path.join(plot_dir, f"deltat_prompt_nonpromptIsoTrk.png"))
+
+    fig, ax = plt.subplots()
+    prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='signift', label='Prompt '+r'$\mu$', flow=False)).fill(signift=utils.flatnp(prompt_match['signift']))
+    nonprompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='signift', label='Not prompt '+r'$\mu$', flow=False)).fill(signift=utils.flatnp(nonprompt_match['signift']))
+    hep.histplot([prompt_hist, nonprompt_hist], label=[prompt_hist.label, nonprompt_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8)
+    ax.legend(loc="upper right")
+    ax.set_title(r'$\Delta t^{\mu}_{IsoTrk} / \sum_{\mu,IsoTrk}\sigma_t$ for Real and non-PV Muons', y=1.0)
+    ax.set_xlabel(r'$\Delta t^{\mu}_{IsoTrk} / \sum_{\mu,IsoTrk}\sigma_t$')
+    ax.set_ylabel('N. events')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"signift_prompt_nonpromptIsoTrk.png"))
 
     # Iso deltaz
-    plt.figure()
-    plt.hist(utils.flatnp(prompt_match['deltaz']), bins=50, range=(-10., 10.), label='Prompt '+r'$\mu$', histtype='step')
-    plt.hist(utils.flatnp(nonprompt_match['deltaz']), bins=50, range=(-10., 10.), label='Not Prompt '+r'$\mu$', histtype='step')
-    plt.legend()
-    plt.title(r'$\Delta z^{\mu}_{IsoTrk}$ for Real and non-PV Muons')
-    plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
-    plt.ylabel('N. events')
+    fig, ax = plt.subplots()
+    prompt_hist = hist.Hist(hist.axis.Regular(50, -10., 10., name='deltaz', label='Prompt '+r'$\mu$', flow=False)).fill(deltaz=utils.flatnp(prompt_match['deltaz']))
+    nonprompt_hist = hist.Hist(hist.axis.Regular(50, -10., 10., name='deltaz', label='Not prompt '+r'$\mu$', flow=False)).fill(deltaz=utils.flatnp(nonprompt_match['deltaz']))
+    hep.histplot([prompt_hist, nonprompt_hist], label=[prompt_hist.label, nonprompt_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8)
+    ax.legend(loc="upper right")
+    ax.set_title(r'$\Delta z^{\mu}_{IsoTrk}$ for Real and non-PV Muons', y=1.0)
+    ax.set_xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
+    ax.set_ylabel('N. events')
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"deltaz_real_notPromptIsoTrk.png"))
+    plt.savefig(os.path.join(plot_dir, f"deltaz_prompt_nonpromptIsoTrk.png"))
 
     # Iso deltat vs. deltaz
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['deltaz']), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-10., 10.),(0., 1500.)), bins=50, label='Prompt '+r'$\mu$')
-    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Prompt Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -5., 5., name='deltaz', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(deltaz=utils.flatnp(prompt_match['deltaz']), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Prompt Muons', y=1.0)
     plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
     plt.ylabel(r'$\Delta t^{\mu}_{IsoTrk}$')
-    plt.colorbar(image)
     plt.tight_layout()
     plt.savefig(os.path.join(plot_dir, f"deltaz_vs_deltat_promptIsoTrk.png"))
+    plt.close()
+
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(nonprompt_match['deltaz']), np.abs(utils.flatnp(nonprompt_match['deltat'])), range=((-10., 10.),(0., 1500.)), bins=50, label='Not Prompt '+r'$\mu$')
-    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Non-prompt Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -5., 5., name='deltaz', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(deltaz=utils.flatnp(nonprompt_match['deltaz']), deltat=utils.flatnp(nonprompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\Delta z^{\mu}_{IsoTrk} vs. \Delta t^{\mu}_{IsoTrk}$ for Non-prompt Muons', y=1.0)
     plt.xlabel(r'$\Delta z^{\mu}_{IsoTrk}$')
     plt.ylabel(r'$\Delta t^{\mu}_{IsoTrk}$')
-    plt.colorbar(image)
     plt.tight_layout()
     plt.savefig(os.path.join(plot_dir, f"deltaz_vs_deltat_notPromptIsoTrk.png"))
+    plt.close()
 
     # Iso
-    plt.figure()
-    plt.hist(utils.flatnp(an.sumPtIso(prompt_match)), bins=50, range=(0., 1000.), label='Prompt '+r'$\mu$', histtype='step')
-    plt.hist(utils.flatnp(an.sumPtIso(nonprompt_match)), bins=50, range=(0., 1000.), label='Not Prompt '+r'$\mu$', histtype='step')
-    plt.legend()
-    plt.title(r'$\sum_{IsoTrk} p_T$ for Real and non-PV Muons')
-    plt.xlabel(r'$\sum_{IsoTrk} p_T$')
-    plt.ylabel('N. events')
+    fig, ax = plt.subplots()
+    prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1000., name='sumptiso', label='Prompt '+r'$\mu$', flow=False)).fill(sumptiso=an.sumPtIso(prompt_match))
+    nonprompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1000., name='sumptiso', label='Not prompt '+r'$\mu$', flow=False)).fill(sumptiso=an.sumPtIso(nonprompt_match))
+    hep.histplot([prompt_hist, nonprompt_hist], label=[prompt_hist.label, nonprompt_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8)
+    ax.legend(loc="upper right")
+    ax.set_title(r'$\sum_{IsoTrk} p_T$ for Real and non-PV Muons', y=1.0)
+    ax.set_xlabel(r'$\sum_{IsoTrk} p_T$')
+    ax.set_ylabel('N. events')
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"sumPtIso_real_notPromptIsoTrk.png"))
+    plt.savefig(os.path.join(plot_dir, f"sumPtIso_prompt_nonpromptIsoTrk.png"))
 
 if __name__ == "__main__":
     args = parser.parse_args()
