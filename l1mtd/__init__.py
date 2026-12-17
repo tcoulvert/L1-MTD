@@ -1,6 +1,5 @@
 # tools
-from .tools import objects
-from .tools import utils
+from .tools import objects, utils, analysis
 
 # scripts
 from . import scripts

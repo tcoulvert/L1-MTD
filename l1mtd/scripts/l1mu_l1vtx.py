@@ -81,9 +81,9 @@ def main(files: list[str], plot_dir: str, load_method: str):
     ## PLOTS ##
     # L1 muon - L1 vertex deltat
     for density in [True, False]:
-        prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & PV '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(prompt_match['deltat'])))
-        nonpv_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & Not PV '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(nonpv_match['deltat'])))
-        fake_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='No Gen-match '+r'$\mu$', flow=False)).fill(deltat=np.abs(utils.flatnp(fake_match['deltat'])))
+        prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & PV '+r'$\mu$', flow=False)).fill(deltat=utils.flatnp(prompt_match['deltat']))
+        nonpv_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='Gen-matched & Not PV '+r'$\mu$', flow=False)).fill(deltat=utils.flatnp(nonpv_match['deltat']))
+        fake_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='deltat', label='No Gen-match '+r'$\mu$', flow=False)).fill(deltat=utils.flatnp(fake_match['deltat']))
         fig, ax = plt.subplots()
         hep.histplot([prompt_hist, nonpv_hist, fake_hist], label=[prompt_hist.label, nonpv_hist.label, fake_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8, density=density)
         ax.legend(loc="upper right")
@@ -92,120 +92,170 @@ def main(files: list[str], plot_dir: str, load_method: str):
         ax.set_ylabel('N. events')
         plt.tight_layout()
         plt.savefig(os.path.join(plot_dir, f"deltat_real_fake{'_density' if density else ''}.png"))
+        plt.close()
+
+        prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='signift', label='Gen-matched & PV '+r'$\mu$', flow=False)).fill(signift=utils.flatnp(prompt_match['signift']))
+        nonpv_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='signift', label='Gen-matched & Not PV '+r'$\mu$', flow=False)).fill(signift=utils.flatnp(nonpv_match['signift']))
+        fake_hist = hist.Hist(hist.axis.Regular(50, 0., 1500., name='signift', label='No Gen-match '+r'$\mu$', flow=False)).fill(signift=utils.flatnp(fake_match['signift']))
+        fig, ax = plt.subplots()
+        hep.histplot([prompt_hist, nonpv_hist, fake_hist], label=[prompt_hist.label, nonpv_hist.label, fake_hist.label], ax=ax, histtype='step', stack=False, alpha=0.8, density=density)
+        ax.legend(loc="upper right")
+        ax.set_title(('Density ' if density else '')+r'$\Delta t^{\mu}_{vtx} / \sum_{\mu,vtx}\sigma_t$ for Real and Fake Muons')
+        ax.set_xlabel(r'$\Delta t^{\mu}_{vtx}$')
+        ax.set_ylabel('N. events')
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"signift_real_fake{'_density' if density else ''}.png"))
+        plt.close()
 
     # pt vs. eta L1 muon - HLT track matching
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(rcParams["figure.figsize"][0]*2.5, rcParams["figure.figsize"][1]*1.25))
+    plt.figure()
     hdenom = hist.Hist(
         hist.axis.Regular(50, 0., 100., name='pt', flow=False),
         hist.axis.Regular(50, -2.4, 2.4, name='eta', flow=False)
     ).fill(pt=utils.flatnp(l1mu.pt), eta=utils.flatnp(l1mu.eta))
-    hdenom.plot2d_full(ax=ax1)
-    ax1.set_title(f"{ak.sum(ak.num(l1mu, axis=1), axis=0)} "+'L1 '+r'$\mu$')
-    ax1.set_xlabel(r'$\mu_{p_T}$')
-    ax1.set_ylabel(r'$\mu_{\eta}$')
-    fig.colorbar(image_denom, ax=ax1)
-    hnum = hist.Hist(
-        hist.axis.Regular(50, 0., 100., name='pt', flow=False).fill(pt=utils.flatnp(l1mu_matched_hlttrk.pt)),
-        hist.axis.Regular(50, -2.4, 2.4, name='eta', flow=False).fill(eta=utils.flatnp(l1mu_matched_hlttrk.eta))
-    )
-    hnum.plot2d_full(ax=ax2)
-    ax2.set_title(f"{ak.sum(ak.num(l1mu_matched_hlttrk, axis=1), axis=0)} "+'L1 '+r'$\mu$'+' matched to HLT track')
-    ax2.set_xlabel(r'$\mu_{p_T}$')
-    ax2.set_ylabel(r'$\mu_{\eta}$')
-    fig.colorbar(image_num, ax=ax2)
-    fig.suptitle(r'$p_T vs. \eta$ of L1 $\mu$ with and without HLT track matching')
+    hdenom.plot2d_full()
+    plt.title(f"{ak.sum(ak.num(l1mu, axis=1), axis=0)} "+'L1 '+r'$\mu$')
+    plt.xlabel(r'$\mu_{p_T}$')
+    plt.ylabel(r'$\mu_{\eta}$')
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"l1mu_pt_vs_eta_with_without_match.png"))
+    plt.savefig(os.path.join(plot_dir, f"l1mu_pt_vs_eta_without_match.png"))
+    plt.close()
+    plt.figure()
+    hnum = hist.Hist(
+        hist.axis.Regular(50, 0., 100., name='pt', flow=False),
+        hist.axis.Regular(50, -2.4, 2.4, name='eta', flow=False)
+    ).fill(pt=utils.flatnp(l1mu_matched_hlttrk.pt), eta=utils.flatnp(l1mu_matched_hlttrk.eta))
+    hnum.plot2d_full()
+    plt.title(f"{ak.sum(ak.num(l1mu_matched_hlttrk, axis=1), axis=0)} "+'L1 '+r'$\mu$'+' matched to HLT track')
+    plt.xlabel(r'$\mu_{p_T}$')
+    plt.ylabel(r'$\mu_{\eta}$')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"l1mu_pt_vs_eta_with_match.png"))
+    plt.close()
 
     # pt vs. eta L1 muon - HLT track matching efficiency
-    plt.figure(figsize=(rcParams["figure.figsize"][0]*1.2, rcParams["figure.figsize"][1]))
-    image = plt.imshow((hnum / hdenom).T, extent=[xbins[0], xbins[-1], ybins[0], ybins[-1]], aspect='auto', origin='lower')
+    plt.figure()
+    hratio = hnum / hdenom
+    np.nan_to_num(hratio.view(flow=True), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+    hratio.plot2d_full()
     plt.title(r'$p_T vs. \eta$ of L1 $\mu$ to HLT track matching efficiency')
     plt.xlabel(r'$\mu_{p_T}$')
     plt.ylabel(r'$\mu_{\eta}$')
-    plt.colorbar(image)
     plt.tight_layout()
     plt.savefig(os.path.join(plot_dir, f"matchedl1mu_pt_vs_eta_efficiency.png"))
+    plt.close()
 
     # pt vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['mu'].pt), np.abs(utils.flatnp(prompt_match['deltat'])), range=((0., 20.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$\mu_{p_T} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, 0., 20., name='pt', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(pt=utils.flatnp(prompt_match['mu'].pt), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\mu_{p_T} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$\mu_{p_T}$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"pt_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"pt_vs_deltat_real.png"))
+    plt.close()
 
     # eta vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['mu'].eta), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-5., 5.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$\mu_{\eta} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -5., 5., name='eta', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(eta=utils.flatnp(prompt_match['mu'].eta), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\mu_{\eta} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$\mu_{\eta}$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"eta_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"eta_vs_deltat_real.png"))
+    plt.close()
 
     # t_tk vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['mu'].t), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-1500., 1500.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$\mu_t vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -1500., 1500., name='t', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(t=utils.flatnp(prompt_match['mu'].t), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\mu_t vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$\mu_t$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"ttk_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"ttk_vs_deltat_real.png"))
+    plt.close()
 
     # sigmat_tk vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['mu']['sigmat']), np.abs(utils.flatnp(prompt_match['deltat'])), range=((0., 50.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$\mu_{\sigma_t} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, 0., 50., name='sigmat', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(sigmat=utils.flatnp(prompt_match['mu']['sigmat']), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$\mu_{\sigma_t} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$\mu_{\sigma_t}$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"sigmattk_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"sigmattk_vs_deltat_real.png"))
+    plt.close()
 
     # t_vtx vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['vtx'].t), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-1500., 1500.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$vtx_t vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -1500., 1500., name='t', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(t=utils.flatnp(prompt_match['vtx'].t), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$vtx_t vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$vtx_t$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"tvtx_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"tvtx_vs_deltat_real.png"))
+    plt.close()
 
     # sigmat_vtx vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['vtx']['sigmat']), np.abs(utils.flatnp(prompt_match['deltat'])), range=((0., 50.),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$vtx_{\sigma_t} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, 0., 50., name='sigmat', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(sigmat=utils.flatnp(prompt_match['vtx']['sigmat']), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$vtx_{\sigma_t} vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$vtx_{\sigma_t}$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"sigmatvtx_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"sigmatvtx_vs_deltat_real.png"))
+    plt.close()
 
     # x vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['vtx'].x), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-0.005, 0.005),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$vtx_x vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -0.005, 0.005, name='x', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(x=utils.flatnp(prompt_match['vtx'].x), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$vtx_x vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$vtx_x$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"x_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"x_vs_deltat_real.png"))
+    plt.close()
 
     # y vs. delta t
     plt.figure()
-    _, _, _, image = plt.hist2d(utils.flatnp(prompt_match['vtx'].y), np.abs(utils.flatnp(prompt_match['deltat'])), range=((-0.005, 0.005),(0., 1500.)), bins=50, label='Real (gen-matched) '+r'$\mu$')
-    plt.title('Density '+r'$vtx_y vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
+    h = hist.Hist(
+        hist.axis.Regular(50, -0.005, 0.005, name='y', flow=False),
+        hist.axis.Regular(50, 0., 1500., name='deltat', flow=False)
+    ).fill(y=utils.flatnp(prompt_match['vtx'].y), deltat=utils.flatnp(prompt_match['deltat']))
+    h.plot2d_full()
+    plt.title(r'$vtx_y vs. \Delta t^{\mu}_{vtx}$ for Real Muons')
     plt.xlabel(r'$vtx_y$')
     plt.ylabel(r'$\Delta t^{\mu}_{vtx}$')
-    plt.colorbar(image)
     plt.tight_layout()
-    plt.savefig(os.path.join(plot_dir, f"y_vs_deltat_real_density.png"))
+    plt.savefig(os.path.join(plot_dir, f"y_vs_deltat_real.png"))
+    plt.close()
 
 if __name__ == "__main__":
     args = parser.parse_args()

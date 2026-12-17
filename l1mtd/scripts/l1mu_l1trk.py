@@ -10,6 +10,7 @@ from matplotlib import rcParams
 
 from .. import utils
 from .. import objects as obj
+from .. import analysis as an
 
 hep.style.use(hep.style.ROOT)
 vector.register_awkward()
@@ -117,6 +118,17 @@ def main(files: list[str], plot_dir: str, load_method: str):
     plt.colorbar(image)
     plt.tight_layout()
     plt.savefig(os.path.join(plot_dir, f"deltaz_vs_deltat_notPromptIsoTrk.png"))
+
+    # Iso
+    plt.figure()
+    plt.hist(utils.flatnp(an.sumPtIso(prompt_match)), bins=50, range=(0., 1000.), label='Prompt '+r'$\mu$', histtype='step')
+    plt.hist(utils.flatnp(an.sumPtIso(nonprompt_match)), bins=50, range=(0., 1000.), label='Not Prompt '+r'$\mu$', histtype='step')
+    plt.legend()
+    plt.title(r'$\sum_{IsoTrk} p_T$ for Real and non-PV Muons')
+    plt.xlabel(r'$\sum_{IsoTrk} p_T$')
+    plt.ylabel('N. events')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"sumPtIso_real_notPromptIsoTrk.png"))
 
 if __name__ == "__main__":
     args = parser.parse_args()
