@@ -116,11 +116,13 @@ def nb_minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: ak.Arra
             out.end_list()
         out.end_list()
     return out
-def minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None):
+def minDIdx(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, worstD: Optional[Callable]=None, **kwargs):
     if badIdxs is None:
         badIdxs = ak.singletons(-1*np.ones(ak.num(array2, axis=0)))
     matches = nb_minDIdx(array1, array2, D, badIdxs, ak.ArrayBuilder()).snapshot()
-    return matches[..., 0], ak.values_astype(matches[..., 1], "int64")
+    Ds, Idxs = matches[..., 0], ak.values_astype(matches[..., 1], "int64")
+    if worstD is not None: Idxs = ak.where(worstD(Ds), Idxs, -1)
+    return Ds, Idxs
 
 @nb.njit
 def nb_getVar(array: ak.Array, idx_array: ak.Array, out: ak.ArrayBuilder):
@@ -136,11 +138,10 @@ def getVar(var_array: ak.Array, idx_array: ak.Array, mask: ak.Array=None):
     if mask is None: mask = ak.ones_like(var, dtype=bool)
     return var[mask]
 
-def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, removeUnmatched: bool=True, worstD: Optional[Callable]=None, array2fields: Union[dict[str, str], list[str]]={}, **kwargs):
-    Ds, Idxs = minDIdx(array1, array2, D, badIdxs=badIdxs)
-    mask = ak.ones_like(Idxs, dtype=bool)
-    if removeUnmatched: mask = mask & (Idxs >= 0)
-    if worstD is not None: mask = mask & worstD(Ds)
+def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, removeUnmatched: bool=True, array2fields: Union[dict[str, str], list[str]]={}, **kwargs):
+    Ds, Idxs = minDIdx(array1, array2, D, badIdxs=badIdxs, **kwargs)
+    if removeUnmatched: mask = (Idxs >= 0)
+    else: mask = ak.ones_like(Idxs, dtype=bool)
 
     matchedArray1 = array1[mask]
     if type(array2fields) is list: array2fields = dict(zip(array2fields, array2fields))
