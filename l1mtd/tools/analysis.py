@@ -35,4 +35,12 @@ def sumPtIso(l1mu_matched_l1trk: ak.Array, deltat_cut: float=-1., deltaz_cut: fl
 
 def sumPtRelIso(l1mu_matched_l1trk: ak.Array, **kwargs):
     sumptiso = sumPtIso(l1mu_matched_l1trk, **kwargs)
-    return sumptiso[hasmuidx] / l1mu_matched_l1trk['mu'].pt
+    pt = utils.innerSlim(
+        lambda muidx: ak.mean(l1mu_matched_l1trk['mu'].pt[l1mu_matched_l1trk['mu'].idx == muidx], axis=-1),
+        np.unique(utils.flatnp(l1mu_matched_l1trk['mu'].idx))
+    )
+    hasmuidx = utils.innerSlim(
+        lambda muidx: ak.any(l1mu_matched_l1trk['mu'].idx == muidx, axis=-1),
+        np.unique(utils.flatnp(l1mu_matched_l1trk['mu'].idx))
+    )
+    return sumptiso / pt[hasmuidx]
