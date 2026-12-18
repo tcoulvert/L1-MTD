@@ -154,6 +154,18 @@ def main(files: list[str], plot_dir: str, load_method: str):
     plt.tight_layout()
     plt.savefig(os.path.join(plot_dir, f"sumPtIso_prompt_nonpromptIsoTrk.png"))
 
+    # RelIso
+    fig, ax = plt.subplots()
+    prompt_hist = hist.Hist(hist.axis.Regular(50, 0., 150., name='sumptiso', label='Prompt '+r'$\mu$', flow=False)).fill(sumptiso=utils.flatnp(an.sumPtIso(prompt_match)[event_mask] / prompt_match['mu'].pt[event_mask]))
+    nonprompt_hist = hist.Hist(hist.axis.Regular(50, 0., 150., name='sumptiso', label='Not prompt '+r'$\mu$', flow=False)).fill(sumptiso=utils.flatnp(an.sumPtIso(nonprompt_match)[event_mask] / nonprompt_match['mu'].pt[event_mask]))
+    hep.histplot([prompt_hist, nonprompt_hist], label=[prompt_hist.axes[0].label, nonprompt_hist.axes[0].label], ax=ax, histtype='step', stack=False, alpha=0.8)
+    ax.legend(loc="upper right")
+    ax.set_title(r'$\sum_{IsoTrk} p_T / p_T$ for Real and non-PV Muons', y=1.0)
+    ax.set_xlabel(r'$\sum_{IsoTrk} p_T / p_T$')
+    ax.set_ylabel('N. muons')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plot_dir, f"RelsumPtIso_prompt_nonpromptIsoTrk.png"))
+
 if __name__ == "__main__":
     args = parser.parse_args()
 
