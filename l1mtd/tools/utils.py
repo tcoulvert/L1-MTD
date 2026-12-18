@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable
-from typing import Optional, Union
+from typing import Optional, Union, Iterable
 
 import awkward as ak
 import numpy as np
@@ -15,6 +15,7 @@ FILL_VALUE = -999.
 ######################################################
 
 
+# Extrapolates out match-checking against FILL_VALUE
 def goodMatch(vec: ak.Array, test_fields: list[str]=[], **kwargs):
     mask = objmask(vec)
     if test_fields == []: test_fields = vec.fields
@@ -27,14 +28,24 @@ def safeOp(op, *arrs, **kwargs):
     for arr in arrs[1:]: mask = mask & goodMatch(arr, **kwargs)
     return ak.where(mask, op, FILL_VALUE)
 
+# Math
 def quadsum(*arrs):
     return sum((arr**2 for arr in arrs))**0.5
 
+# Flattens array for plotting
 def flatnp(array: ak.Array):
     return ak.to_numpy(ak.flatten(array))
 
-def objmask(array: ak.Array):
-    return ak.ones_like(ak.local_index(array, axis=-1), dtype=bool)
+# Slims array down while keeping outermost structure
+def innerSlim(op: Callable, iterator: Iterable):
+    return ak.from_regular(ak.concatenate([
+        op(i)[:, np.newaxis] for i in iterator
+    ], axis=1))
+
+# Gets boolean mask for structured arrays
+def objmask(array: ak.Array, zeros_like: bool=False):
+    if zeros_like: return ak.zeros_like(ak.local_index(array, axis=-1), dtype=bool)
+    else: return ak.ones_like(ak.local_index(array, axis=-1), dtype=bool)
 
 def field_regex(regfunc, sequence):
     return [item for item in sequence if regfunc(item)]
