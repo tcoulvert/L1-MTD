@@ -92,7 +92,7 @@ def getL1muMatchedHLTtrk(events: ak.Array, l1mu: Optional[ak.Array]=None, hlttrk
     l1mu_matched_hlttrk = utils.matchArrays(
         l1mu, hlttrk, utils.nbminDR, 
         worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)), 
-        array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}
+        array2fields={'t': 't', 'sigmat': 'sigmat', 'idx': 'hltidx'}, **kwargs
     )
     cut_sequence = []
     return l1mu_matched_hlttrk, cut_sequence, 'L1mu matched-to HLTtrk'
@@ -127,7 +127,7 @@ def getL1muMatchedGenmu(events: ak.Array, l1mu: Optional[ak.Array]=None, genmu: 
     if genmu is None: genmu = getGenmu(events, **kwargs)
     l1mu_matched_genmu = utils.matchArrays(
         l1mu, genmu, utils.nbminDR, 
-        worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)),
+        worstD=lambda DRs: ((DRs < 0.1) == (True if not anti else False)), **kwargs
     )
     cut_sequence = []
     return l1mu_matched_genmu, cut_sequence, f'L1mu matched-to Genmu'
@@ -139,8 +139,14 @@ def getL1muMatchedL1vtx(events: ak.Array, l1mu: Optional[ak.Array]=None, l1vtx: 
     if l1mu is None: l1mu = getL1muMatchedHLTtrk(events, **kwargs)
     if l1vtx is None: l1vtx = getL1vtxMatchedHLTvtx(events, **kwargs)
     l1mu_matched_l1vtx = ak.cartesian({'mu': l1mu, 'vtx': l1vtx})
-    l1mu_matched_l1vtx['deltat'] = np.abs(l1mu_matched_l1vtx['mu'].t - l1mu_matched_l1vtx['vtx'].t)
-    l1mu_matched_l1vtx['signift'] = l1mu_matched_l1vtx['deltat'] / utils.quadsum(l1mu_matched_l1vtx['mu']['sigmat'], l1mu_matched_l1vtx['vtx']['sigmat'])
+    l1mu_matched_l1vtx['deltat'] = utils.safeOp(
+        np.abs(l1mu_matched_l1vtx['mu'].t - l1mu_matched_l1vtx['vtx'].t),
+        l1mu_matched_l1vtx['mu'], l1mu_matched_l1vtx['vtx'].t
+    )
+    l1mu_matched_l1vtx['signift'] = utils.safeOp(
+        l1mu_matched_l1vtx['deltat'] / utils.quadsum(l1mu_matched_l1vtx['mu']['sigmat'], l1mu_matched_l1vtx['vtx']['sigmat']),
+        l1mu_matched_l1vtx['mu'], l1mu_matched_l1vtx['vtx'].t
+    )
     cut_sequence = []
     return l1mu_matched_l1vtx, cut_sequence, f'L1mu matched-to L1vtx'
 
@@ -150,9 +156,18 @@ def getL1muMatchedL1trk(events: ak.Array, l1mu: Optional[ak.Array]=None, l1trk: 
     if l1trk is None: l1trk = getL1trkMatchedHLTtrk(events, badIdxs=l1mu['hltidx'], **kwargs)
     l1mu_matched_l1trk = ak.cartesian({'mu': l1mu, 'trk': l1trk})
     l1mu_matched_l1trk['deltaR'] = l1mu_matched_l1trk['mu'].deltaR(l1mu_matched_l1trk['trk'])
-    l1mu_matched_l1trk['deltat'] = np.abs(l1mu_matched_l1trk['mu'].t - l1mu_matched_l1trk['trk'].t)
-    l1mu_matched_l1trk['signift'] = l1mu_matched_l1trk['deltat'] / utils.quadsum(l1mu_matched_l1trk['mu']['sigmat'], l1mu_matched_l1trk['trk']['sigmat'])
-    l1mu_matched_l1trk['deltaz'] = np.abs(l1mu_matched_l1trk['mu'].z0 - l1mu_matched_l1trk['trk'].z0)
+    l1mu_matched_l1trk['deltat'] = utils.safeOp(
+        np.abs(l1mu_matched_l1trk['mu'].t - l1mu_matched_l1trk['trk'].t),
+        l1mu_matched_l1trk['mu'], l1mu_matched_l1trk['trk'].t
+    )
+    l1mu_matched_l1trk['signift'] = utils.safeOp(
+        l1mu_matched_l1trk['deltat'] / utils.quadsum(l1mu_matched_l1trk['mu']['sigmat'], l1mu_matched_l1trk['trk']['sigmat']),
+        l1mu_matched_l1trk['mu'], l1mu_matched_l1trk['trk'].t
+    )
+    l1mu_matched_l1trk['deltaz'] = utils.safeOp(
+        np.abs(l1mu_matched_l1trk['mu'].z0 - l1mu_matched_l1trk['trk'].z0),
+        l1mu_matched_l1trk['mu'], l1mu_matched_l1trk['trk'].t
+    )
     cut_sequence = [
         (l1mu_matched_l1trk['deltaR'] < 0.3, 'after requiring L1 tracks within L1 muon Isolation cone')
     ]

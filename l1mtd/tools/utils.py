@@ -14,6 +14,19 @@ vector.register_awkward()
 FILL_VALUE = -999.
 ######################################################
 
+
+def goodMatch(vec: ak.Array, test_fields: list[str]=[], **kwargs):
+    mask = objmask(vec)
+    if test_fields == []: test_fields = vec.fields
+    for field in test_fields:
+        mask = mask & (vec[field] != FILL_VALUE)
+    return mask
+def safeOp(op, *arrs, **kwargs):
+    if len(arrs) == 0: return op
+    mask = goodMatch(arrs[0], **kwargs)
+    for arr in arrs[1:]: mask = mask & goodMatch(arr, **kwargs)
+    return ak.where(mask, op, FILL_VALUE)
+
 def quadsum(*arrs):
     return sum((arr**2 for arr in arrs))**0.5
 
@@ -115,6 +128,7 @@ def nb_getVar(array: ak.Array, idx_array: ak.Array, out: ak.ArrayBuilder):
         out.begin_list()
         for idx in idx_event:
             if idx != -1: out.append(array_event[idx])
+            else: out.append(FILL_VALUE)
         out.end_list()
     return out
 def getVar(var_array: ak.Array, idx_array: ak.Array, mask: ak.Array=None):
@@ -122,9 +136,10 @@ def getVar(var_array: ak.Array, idx_array: ak.Array, mask: ak.Array=None):
     if mask is None: mask = ak.ones_like(var, dtype=bool)
     return var[mask]
 
-def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, worstD: Optional[Callable]=None, array2fields: Union[dict[str, str], list[str]]={}, **kwargs):
+def matchArrays(array1: ak.Array, array2: ak.Array, D: Callable, badIdxs: Optional[ak.Array]=None, removeUnmatched: bool=True, worstD: Optional[Callable]=None, array2fields: Union[dict[str, str], list[str]]={}, **kwargs):
     Ds, Idxs = minDIdx(array1, array2, D, badIdxs=badIdxs)
-    mask = (Idxs >= 0)
+    mask = ak.ones_like(Idxs, dtype=bool)
+    if removeUnmatched: mask = mask & (Idxs >= 0)
     if worstD is not None: mask = mask & worstD(Ds)
 
     matchedArray1 = array1[mask]

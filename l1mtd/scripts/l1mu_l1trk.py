@@ -52,7 +52,7 @@ def main(files: list[str], plot_dir: str, load_method: str):
     l1muhlttrk_matched_nonprompt = obj.getL1muMatchedGenmu(events, l1mu=l1mu_matched_hlttrk, genmu=gennonpromptmu, cutflows=CUTFLOWS)
 
     l1trk = obj.getGoodL1trk(events, cutflows=CUTFLOWS)
-    l1trk_matched_hlttrk = obj.getL1trkMatchedHLTtrk(events, l1trk=l1trk, hlttrk=hlttrk, cutflows=CUTFLOWS, badIdxs=l1mu_matched_hlttrk['hltidx'])
+    l1trk_matched_hlttrk = obj.getL1trkMatchedHLTtrk(events, l1trk=l1trk, hlttrk=hlttrk, cutflows=CUTFLOWS, badIdxs=l1mu_matched_hlttrk['hltidx'], removeUnmatched=False)
 
     ############################
     ## EVENT SELECTIONS ##
@@ -77,7 +77,7 @@ def main(files: list[str], plot_dir: str, load_method: str):
     ## Prompt and Non-prompt Muons  ##
     prompt_match = obj.getL1muMatchedL1trk(events, l1mu=l1muhlttrk_matched_prompt, l1trk=l1trk_matched_hlttrk)
     nonprompt_match = obj.getL1muMatchedL1trk(events, l1mu=l1muhlttrk_matched_nonprompt, l1trk=l1trk_matched_hlttrk)
-    
+
     ############################
     ## PLOTS ##
     # Iso deltat
