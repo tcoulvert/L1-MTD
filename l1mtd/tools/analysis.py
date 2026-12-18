@@ -16,7 +16,7 @@ vector.register_awkward()
 FILL_VALUE = -999.
 ######################################################
 
-def sumPtIso(l1mu_matched_l1trk: ak.Array, deltat_cut: float=-1., deltaz_cut: float=-1):
+def sumPtIso(l1mu_matched_l1trk: ak.Array, deltat_cut: float=-1., deltaz_cut: float=-1, **kwargs):
     mask = utils.objmask(l1mu_matched_l1trk)
     if deltat_cut > 0: mask = mask & (l1mu_matched_l1trk['deltat'] < deltat_cut)
     if deltaz_cut > 0: mask = mask & (l1mu_matched_l1trk['deltaz'] < deltat_cut)
@@ -32,3 +32,7 @@ def sumPtIso(l1mu_matched_l1trk: ak.Array, deltat_cut: float=-1., deltaz_cut: fl
         np.unique(utils.flatnp(l1mu_matched_l1trk['mu'].idx))
     )
     return sumptiso[hasmuidx]
+
+def sumPtRelIso(l1mu_matched_l1trk: ak.Array, **kwargs):
+    sumptiso = sumPtIso(l1mu_matched_l1trk, **kwargs)
+    return sumptiso[hasmuidx] / l1mu_matched_l1trk['mu'].pt
